@@ -1,0 +1,44 @@
+import unittest
+from flask import Flask
+import modules.finance_status_ui as ui
+
+
+class TestFinanceStatusUI(unittest.TestCase):
+    def setUp(self):
+        self.app = Flask(__name__, static_folder="../static")
+        self.app.register_blueprint(ui.bp)
+        self.client = self.app.test_client()
+
+    def test_finance_status_page_serves_spa(self):
+        resp = self.client.get("/finance-status")
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("Index / Summary", html)
+        self.assertIn("Finance Summary Updater", html)
+        self.assertNotIn("Add Finance Summary", html)
+        self.assertIn("updater-period-select", html)
+        self.assertIn("updater-records-body", html)
+        self.assertIn("updater-add-form", html)
+        self.assertIn("updater-add-fund", html)
+        self.assertIn("updater-add-asset", html)
+        self.assertIn("updater-add-status", html)
+        self.assertIn("finance-status.js", html)
+        self.assertIn("Fund Type Allocation", html)
+        self.assertIn("Asset Class Type Allocation", html)
+        self.assertIn("chart-allocation", html)
+        self.assertIn("chart-asset-allocation", html)
+        self.assertIn("chart-trend", html)
+        self.assertIn("chart-range-select", html)
+        self.assertIn("fund-summary-foot", html)
+        self.assertIn("line-items-foot", html)
+        self.assertIn('data-sort="current"', html)
+        self.assertIn('data-sort="fund"', html)
+        self.assertIn('data-sort="typeOfFund"', html)
+        self.assertIn('data-sort="assetClassType"', html)
+        self.assertLess(html.index("charts-row"), html.index("chart-asset-allocation"))
+        self.assertLess(html.index("chart-asset-allocation"), html.index("chart-trend"))
+        self.assertLess(html.index("chart-trend"), html.index("Fund-Type Progress"))
+
+
+if __name__ == "__main__":
+    unittest.main()

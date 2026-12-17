@@ -92,6 +92,15 @@ def format_device_info():
         lines.append(f"• Total: `{ram.get('total_gb')} GB` | Used: `{ram.get('used_gb')} GB` ({ram.get('percent')}%)")
         lines.append(f"• Available: `{ram.get('avail_gb')} GB`")
 
+        # Dashboard URLs
+        ipv4 = (ip.get("ipv4") or "").strip()
+        lines.append("\n🌐 *Dashboard URLs:*")
+        if ipv4 and ipv4 != "N/A":
+            lines.append(f"• Device Monitor: http://{ipv4}:8080")
+            lines.append(f"• Finance Status Tracker: http://{ipv4}:8080/finance-status")
+        else:
+            lines.append("• Unavailable (no active IPv4 address)")
+
         return "\n".join(lines)
     except Exception as e:
         return f"❌ Failed to fetch device info:\n`{str(e)}`"

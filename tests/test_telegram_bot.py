@@ -76,6 +76,44 @@ class TestTelegramBotToggle(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self._import_fresh_module({"TELGRAM_BOT_ENABLE": "maybe"})
 
+    def test_format_device_info_includes_dashboard_urls(self):
+        mod = self._import_fresh_module({"TELGRAM_BOT_ENABLE": "false"})
+        with (
+            patch.object(mod, "get_battery", return_value={"level": "85", "status": "Discharging", "temp_c": 31.2, "voltage_v": 4.1, "health": "Good"}),
+            patch.object(mod, "get_storage", return_value=[]),
+            patch.object(mod, "get_ram", return_value={"total_gb": 8, "used_gb": 4, "avail_gb": 4, "percent": 50}),
+            patch.object(mod, "get_device", return_value={
+                "model": "Pixel",
+                "manufacturer": "Google",
+                "android_version": "14",
+                "kernel": "6.1",
+                "uptime": "1h 5m",
+                "phone_ip": {"ipv4": "192.168.1.42", "ipv6": "N/A"},
+            }),
+        ):
+            msg = mod.format_device_info()
+        self.assertIn("Device Monitor: http://192.168.1.42:8080", msg)
+        self.assertIn("Finance Status Tracker: http://192.168.1.42:8080/finance-status", msg)
+
+    def test_format_device_info_fallback_when_ipv4_unavailable(self):
+        mod = self._import_fresh_module({"TELGRAM_BOT_ENABLE": "false"})
+        with (
+            patch.object(mod, "get_battery", return_value={"level": "85", "status": "Discharging", "temp_c": 31.2, "voltage_v": 4.1, "health": "Good"}),
+            patch.object(mod, "get_storage", return_value=[]),
+            patch.object(mod, "get_ram", return_value={"total_gb": 8, "used_gb": 4, "avail_gb": 4, "percent": 50}),
+            patch.object(mod, "get_device", return_value={
+                "model": "Pixel",
+                "manufacturer": "Google",
+                "android_version": "14",
+                "kernel": "6.1",
+                "uptime": "1h 5m",
+                "phone_ip": {"ipv4": "N/A", "ipv6": "N/A"},
+            }),
+        ):
+            msg = mod.format_device_info()
+        self.assertNotIn("http://N/A:8080", msg)
+        self.assertIn("Unavailable (no active IPv4 address)", msg)
+
 
 if __name__ == "__main__":
     unittest.main()

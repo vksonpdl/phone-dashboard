@@ -9,6 +9,7 @@ Phone Dashboard serves a static frontend and RESTful JSON APIs on port `8080` (`
 | Method | Path | Description | Source |
 | --- | --- | --- | --- |
 | `GET` | `/` | Serves `static/index.html` | `app.py` |
+| `GET` | `/finance-status` | Serves the Finance Status SPA (`static/finance-status.html`) | `modules/finance_status_ui.py` |
 
 ### System Info (`modules/system_info.py`)
 
@@ -45,7 +46,7 @@ Phone Dashboard serves a static frontend and RESTful JSON APIs on port `8080` (`
 | `GET` | `/api/v1/financial-status/<int:record_id>` | Retrieves a single snapshot by ID (`200`, `404`, `503`). | `modules/financial_status.py` |
 | `PUT` | `/api/v1/financial-status/<int:record_id>` | Updates a snapshot, preserving `createdDateTime` and refreshing `lastUpdatedTime` (`200`, `400`, `404`, `409`, `503`). | `modules/financial_status.py` |
 | `DELETE` | `/api/v1/financial-status/<int:record_id>` | Deletes a snapshot by ID (`200`, `404`, `503`). | `modules/financial_status.py` |
-| `GET` | `/api/v1/financial-status/lookups` | Returns seeded `typeOfFund` (6) and `assetClassType` (12) lookup lists (`200`, `503`). | `modules/financial_status.py` |
+| `GET` | `/api/v1/financial-status/lookups` | Returns seeded `typeOfFund` (5) and `assetClassType` (12) lookup lists (`200`, `503`). | `modules/financial_status.py` |
 
 ---
 
