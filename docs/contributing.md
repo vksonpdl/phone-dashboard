@@ -10,12 +10,15 @@ modules/                # Standalone Flask Blueprints (one domain per file)
 ├── system_info.py      # /api/system
 ├── wifi.py             # /api/wifi
 ├── torrents.py         # /api/torrents
-└── telegram_bot.py     # /api/telegram + Telegram bot polling thread
+├── telegram_bot.py     # /api/telegram + Telegram bot polling thread
+└── financial_status.py # /api/v1/financial-status (PostgreSQL-backed)
 static/                 # Plain HTML & Vanilla CSS frontend
 ├── index.html
 └── style.css
 tests/                  # Unit tests (unittest)
-└── test_system_info.py
+├── test_system_info.py
+├── test_financial_status.py
+└── test_telegram_bot.py
 docs/                   # Project documentation
 ├── features.md
 ├── api.md

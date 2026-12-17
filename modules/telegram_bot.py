@@ -2,14 +2,24 @@ import os
 import re
 import threading
 import subprocess
-import telebot
-from telebot import types
 from flask import Blueprint, jsonify
 from modules.system_info import get_battery, get_storage, get_ram, get_device
 
 bp = Blueprint("telegram_bot", __name__, url_prefix="/api/telegram")
 
 # --- CONFIGURATION ---
+def is_bot_enabled():
+    raw = os.environ.get("TELGRAM_BOT_ENABLE")
+    if raw is None or not raw.strip():
+        return True
+    normalized = raw.strip().lower()
+    if normalized in ("true", "1", "yes", "on"):
+        return True
+    if normalized in ("false", "0", "no", "off"):
+        return False
+    raise RuntimeError("TELGRAM_BOT_ENABLE must be a boolean value (true/false)")
+
+
 def required_env(name):
     value = os.environ.get(name)
     if not value:
@@ -17,17 +27,15 @@ def required_env(name):
     return value
 
 
-BOT_TOKEN = required_env("BOT_TOKEN")
-try:
-    ALLOWED_USER_ID = int(required_env("ALLOWED_USER_ID"))
-except ValueError as exc:
-    raise RuntimeError("ALLOWED_USER_ID must be a numeric Telegram user ID") from exc
-DOWNLOAD_DIR = required_env("DOWNLOAD_DIR")
-TRANSMISSION_REMOTE = required_env("TRANSMISSION_REMOTE")
+BOT_TOKEN = None
+ALLOWED_USER_ID = None
+DOWNLOAD_DIR = None
+TRANSMISSION_REMOTE = None
+types = None
 
 MAGNET_REGEX = re.compile(r"(magnet:\?xt=urn:[a-zA-Z0-9]+:[a-zA-Z0-9]{32,40}[^\s]*)")
 
-bot = telebot.TeleBot(BOT_TOKEN)
+bot = None
 _bot_started = False
 
 
@@ -249,7 +257,6 @@ def delete_torrent(message):
     )
 
 
-@bot.message_handler(commands=["start", "help"])
 def handle_start(message):
     if not is_authorized(message):
         return
@@ -270,8 +277,6 @@ def handle_start(message):
     )
 
 
-@bot.message_handler(commands=["download"])
-@bot.message_handler(func=lambda m: m.text == "Start Torrent Download")
 def handle_download_prompt(message):
     if not is_authorized(message):
         return
@@ -283,8 +288,6 @@ def handle_download_prompt(message):
     bot.register_next_step_handler(msg, start_magnet_download)
 
 
-@bot.message_handler(commands=["status"])
-@bot.message_handler(func=lambda m: m.text == "Get Torrents Status")
 def handle_status(message):
     if not is_authorized(message):
         return
@@ -296,8 +299,6 @@ def handle_status(message):
     )
 
 
-@bot.message_handler(commands=["deviceinfo"])
-@bot.message_handler(func=lambda m: m.text == "Get Device Info")
 def handle_device_info(message):
     if not is_authorized(message):
         return
@@ -309,16 +310,43 @@ def handle_device_info(message):
     )
 
 
-@bot.message_handler(commands=["delete"])
-@bot.message_handler(func=lambda m: m.text == "Delete Torrent")
 def handle_delete_prompt(message):
     prompt_delete_torrent(message)
 
 
 # Fallback: if you paste a magnet link directly without pressing Command 1 first
-@bot.message_handler(func=lambda m: bool(m.text and MAGNET_REGEX.search(m.text)))
 def handle_direct_magnet(message):
     start_magnet_download(message)
+
+
+def _register_handlers():
+    bot.message_handler(commands=["start", "help"])(handle_start)
+    bot.message_handler(commands=["download"])(handle_download_prompt)
+    bot.message_handler(func=lambda m: m.text == "Start Torrent Download")(handle_download_prompt)
+    bot.message_handler(commands=["status"])(handle_status)
+    bot.message_handler(func=lambda m: m.text == "Get Torrents Status")(handle_status)
+    bot.message_handler(commands=["deviceinfo"])(handle_device_info)
+    bot.message_handler(func=lambda m: m.text == "Get Device Info")(handle_device_info)
+    bot.message_handler(commands=["delete"])(handle_delete_prompt)
+    bot.message_handler(func=lambda m: m.text == "Delete Torrent")(handle_delete_prompt)
+    bot.message_handler(func=lambda m: bool(m.text and MAGNET_REGEX.search(m.text)))(handle_direct_magnet)
+
+
+def _configure_bot():
+    global BOT_TOKEN, ALLOWED_USER_ID, DOWNLOAD_DIR, TRANSMISSION_REMOTE, bot, types
+    import telebot
+    from telebot import types as telebot_types
+
+    BOT_TOKEN = required_env("BOT_TOKEN")
+    try:
+        ALLOWED_USER_ID = int(required_env("ALLOWED_USER_ID"))
+    except ValueError as exc:
+        raise RuntimeError("ALLOWED_USER_ID must be a numeric Telegram user ID") from exc
+    DOWNLOAD_DIR = required_env("DOWNLOAD_DIR")
+    TRANSMISSION_REMOTE = required_env("TRANSMISSION_REMOTE")
+    types = telebot_types
+    bot = telebot.TeleBot(BOT_TOKEN)
+    _register_handlers()
 
 
 def _run_polling():
@@ -335,8 +363,10 @@ def init_bot():
 
 @bp.get("/status")
 def bot_api_status():
-    return jsonify({"running": _bot_started})
+    return jsonify({"running": _bot_started, "enabled": is_bot_enabled()})
 
 
-# Automatically launch the Telegram listener when app.py imports this module
-init_bot()
+# Automatically launch the Telegram listener when enabled (default: true)
+if is_bot_enabled():
+    _configure_bot()
+    init_bot()

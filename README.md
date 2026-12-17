@@ -8,6 +8,7 @@ A lightweight, modular web dashboard for monitoring and controlling an Android p
 - **Wi-Fi & Connected Devices**: Active Wi-Fi SSID, signal strength (RSSI), link speed, frequency band, gateway, connection duration, and nearby ARP/neighbor devices.
 - **Torrent Management**: View active Transmission downloads, list completed files, and download completed files directly from the phone.
 - **Telegram Bot Control**: Start magnet downloads, check torrent status, delete torrents, and query device info remotely from Telegram.
+- **Monthly Financial Status Tracker**: Record (atomic batch), retrieve/filter, update, and delete monthly financial status snapshots backed by PostgreSQL.
 
 ## Request Sequence Flow
 
@@ -33,7 +34,7 @@ sequenceDiagram
 ## Prerequisites
 
 - **Python**: Python 3.x
-- **Python Packages**: `flask`, `pyTelegramBotAPI` (`telebot`)
+- **Python Packages**: `flask`, `pyTelegramBotAPI` (`telebot`), and `psycopg[binary]` (for the PostgreSQL-backed Financial Status API)
 - **Optional External Tools** (on target Android/Termux device):
   - `transmission-remote` (for torrent listing, file downloads, and Telegram torrent commands)
   - Android/Linux utilities (`getprop`, `dumpsys`, `ip`, `/proc`, `/sys/class/power_supply/battery`)
@@ -42,10 +43,12 @@ sequenceDiagram
 
 1. **Install dependencies**:
    ```bash
-   pip install flask pyTelegramBotAPI
+   pip install flask pyTelegramBotAPI "psycopg[binary]"
    ```
 
-2. **Set required environment variables** (needed at startup because `app.py` auto-discovers and imports `modules/telegram_bot.py`):
+2. **Set environment variables**:
+   - **On Mobile (default)**: `TELGRAM_BOT_ENABLE` defaults to `true`, so no new flag is needed; set the Telegram bot and/or PostgreSQL variables below as needed.
+   - **On Laptop (disable Telegram bot)**: Set `TELGRAM_BOT_ENABLE=false` so the Telegram bot does not start and Telegram credentials (`BOT_TOKEN`, `ALLOWED_USER_ID`, `DOWNLOAD_DIR`, `TRANSMISSION_REMOTE`) are not required.
 
    **Linux / macOS / Termux:**
    ```bash
@@ -55,12 +58,9 @@ sequenceDiagram
    export TRANSMISSION_REMOTE="/data/data/com.termux/files/usr/bin/transmission-remote"
    ```
 
-   **Windows PowerShell:**
+   **Windows PowerShell (laptop mode without Telegram bot):**
    ```powershell
-   $env:BOT_TOKEN = "your-telegram-bot-token"
-   $env:ALLOWED_USER_ID = "123456789"
-   $env:DOWNLOAD_DIR = "C:\path\to\downloads"
-   $env:TRANSMISSION_REMOTE = "transmission-remote"
+   $env:TELGRAM_BOT_ENABLE = "false"
    ```
 
 3. **Start the dashboard**:
