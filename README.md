@@ -1,0 +1,84 @@
+# Phone Dashboard
+
+A lightweight, modular web dashboard for monitoring and controlling an Android phone (e.g., via Termux) from any browser on your local network, with optional remote control through a Telegram bot.
+
+## Core Capabilities
+
+- **System & Device Info**: RAM, storage volumes (including external SD cards), battery health/temperature/voltage, OS/kernel details, uptime, and dual-stack IPv4/IPv6 addresses.
+- **Wi-Fi & Connected Devices**: Active Wi-Fi SSID, signal strength (RSSI), link speed, frequency band, gateway, connection duration, and nearby ARP/neighbor devices.
+- **Torrent Management**: View active Transmission downloads, list completed files, and download completed files directly from the phone.
+- **Telegram Bot Control**: Start magnet downloads, check torrent status, delete torrents, and query device info remotely from Telegram.
+
+## Request Sequence Flow
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant Dashboard as Dashboard (app.py & UI)
+    participant Module as Feature Module (modules/*.py)
+    participant Source as Device / OS / External Service
+
+    User->>Dashboard: Open UI (/) or request data (/api/*)
+    Dashboard->>Module: Route to auto-discovered Blueprint
+    alt Hardware, OS, or service available
+        Module->>Source: Read /proc, /sys/class, getprop, dumpsys, or transmission-remote
+        Source-->>Module: Live metrics or command output
+        Module-->>Dashboard: JSON payload (live values)
+    else Restricted / non-Android / service unreachable
+        Module-->>Dashboard: JSON payload with safe fallback defaults or error status
+    end
+    Dashboard-->>User: Render dashboard view or file download
+```
+
+## Prerequisites
+
+- **Python**: Python 3.x
+- **Python Packages**: `flask`, `pyTelegramBotAPI` (`telebot`)
+- **Optional External Tools** (on target Android/Termux device):
+  - `transmission-remote` (for torrent listing, file downloads, and Telegram torrent commands)
+  - Android/Linux utilities (`getprop`, `dumpsys`, `ip`, `/proc`, `/sys/class/power_supply/battery`)
+
+## Quickstart
+
+1. **Install dependencies**:
+   ```bash
+   pip install flask pyTelegramBotAPI
+   ```
+
+2. **Set required environment variables** (needed at startup because `app.py` auto-discovers and imports `modules/telegram_bot.py`):
+
+   **Linux / macOS / Termux:**
+   ```bash
+   export BOT_TOKEN="your-telegram-bot-token"
+   export ALLOWED_USER_ID="123456789"
+   export DOWNLOAD_DIR="/path/to/downloads"
+   export TRANSMISSION_REMOTE="/data/data/com.termux/files/usr/bin/transmission-remote"
+   ```
+
+   **Windows PowerShell:**
+   ```powershell
+   $env:BOT_TOKEN = "your-telegram-bot-token"
+   $env:ALLOWED_USER_ID = "123456789"
+   $env:DOWNLOAD_DIR = "C:\path\to\downloads"
+   $env:TRANSMISSION_REMOTE = "transmission-remote"
+   ```
+
+3. **Start the dashboard**:
+   ```bash
+   python app.py
+   ```
+
+4. **Open in your browser**:
+   - Local: `http://localhost:8080`
+   - On your local network: `http://<phone-ip>:8080`
+
+## Security & Network Exposure
+
+- **Keep credentials out of version control**: Never commit `BOT_TOKEN`, `ALLOWED_USER_ID`, or `.env*` files. Store secrets only in environment variables or untracked local files (`.env*` is already listed in `.gitignore`).
+- **Limit network exposure**: `app.py` binds to `0.0.0.0:8080` by default and has no built-in web authentication. Run the dashboard only on trusted local/private networks, and do not expose port `8080` directly to the public internet.
+
+## Documentation
+
+- [Features & Compatibility Guide](docs/features.md) — Detailed capabilities, UI behavior, and fallback handling in non-Android/restricted environments.
+- [API & Configuration Reference](docs/api.md) — REST JSON endpoints, response behaviors, and environment variables.
+- [Contributing & Governance Guide](docs/contributing.md) — Project layout, Blueprint auto-discovery, testing, and the mandatory documentation-review checklist.
