@@ -34,20 +34,35 @@ Phone Dashboard serves a static frontend and RESTful JSON APIs on port `8080` (`
 
 | Method | Path | Description | Source |
 | --- | --- | --- | --- |
-| `GET` | `/api/telegram/status` | Returns `{"running": true}` when the background polling thread has started. | `modules/telegram_bot.py` |
+| `GET` | `/api/telegram/status` | Returns `{"running": true/false, "enabled": true/false}` reflecting whether the bot is enabled via `TELGRAM_BOT_ENABLE` and polling. | `modules/telegram_bot.py` |
+
+### Monthly Financial Status Tracker (`modules/financial_status.py`)
+
+| Method | Path | Description | Source |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/financial-status` | Atomically creates a non-empty list of monthly snapshots (`201`, `400`, `409`, `503`). | `modules/financial_status.py` |
+| `GET` | `/api/v1/financial-status` | Lists snapshots with optional `yearMonth`, `typeOfFund`, `assetClassType` query filters (`200`, `400`, `503`). | `modules/financial_status.py` |
+| `GET` | `/api/v1/financial-status/<int:record_id>` | Retrieves a single snapshot by ID (`200`, `404`, `503`). | `modules/financial_status.py` |
+| `PUT` | `/api/v1/financial-status/<int:record_id>` | Updates a snapshot, preserving `createdDateTime` and refreshing `lastUpdatedTime` (`200`, `400`, `404`, `409`, `503`). | `modules/financial_status.py` |
+| `DELETE` | `/api/v1/financial-status/<int:record_id>` | Deletes a snapshot by ID (`200`, `404`, `503`). | `modules/financial_status.py` |
+| `GET` | `/api/v1/financial-status/lookups` | Returns seeded `typeOfFund` (6) and `assetClassType` (12) lookup lists (`200`, `503`). | `modules/financial_status.py` |
 
 ---
 
 ## Environment Variables
 
-All four variables below are read at startup by `modules/telegram_bot.py` using `required_env(...)`. The application will raise `RuntimeError` if any are unset or if `ALLOWED_USER_ID` is not numeric.
+All four Telegram variables below are required at startup **only when `TELGRAM_BOT_ENABLE` is enabled** (default `true`). When `TELGRAM_BOT_ENABLE=false`, Telegram variables are not required.
 
 | Variable | Required | Description | Example |
 | --- | --- | --- | --- |
-| `BOT_TOKEN` | Yes | Telegram Bot API token from `@BotFather`. | `123456:ABC-DEF...` |
-| `ALLOWED_USER_ID` | Yes | Numeric Telegram user ID authorized to interact with the bot. | `123456789` |
-| `DOWNLOAD_DIR` | Yes | Directory where Telegram-triggered torrent downloads are saved. | `/data/data/com.termux/files/home/downloads` |
-| `TRANSMISSION_REMOTE` | Yes | Path or command name for `transmission-remote` used by the Telegram bot. | `/data/data/com.termux/files/usr/bin/transmission-remote` |
+| `TELGRAM_BOT_ENABLE` | No (default `true`) | Enables (`true`) or disables (`false`, `0`, `no`, `off`) the Telegram bot listener. | `false` |
+| `BOT_TOKEN` | When bot enabled | Telegram Bot API token from `@BotFather`. | `123456:ABC-DEF...` |
+| `ALLOWED_USER_ID` | When bot enabled | Numeric Telegram user ID authorized to interact with the bot. | `123456789` |
+| `DOWNLOAD_DIR` | When bot enabled | Directory where Telegram-triggered torrent downloads are saved. | `/data/data/com.termux/files/home/downloads` |
+| `TRANSMISSION_REMOTE` | When bot enabled | Path or command name for `transmission-remote` used by the Telegram bot. | `/data/data/com.termux/files/usr/bin/transmission-remote` |
+| `SPRING_DATASOURCE_SAVIGS_URL` | For Financial Status | PostgreSQL connection URL (supports `postgresql://` or `jdbc:postgresql://`; `DATABASE_URL` also supported as fallback). | `jdbc:postgresql://localhost:5432/phone_dashboard` |
+| `SPRING_DATASOURCE_USERNAME` | For Financial Status | PostgreSQL username (optional if embedded in DSN). | `postgres` |
+| `SPRING_DATASOURCE_PASSWORD` | For Financial Status | PostgreSQL password (optional if embedded in DSN). | *(secret)* |
 
 > **Note**: `modules/torrents.py` uses the constant `/data/data/com.termux/files/usr/bin/transmission-remote` for web API torrent queries.
 

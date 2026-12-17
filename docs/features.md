@@ -73,7 +73,22 @@ Runs a background Telegram polling thread (started automatically when `app.py` i
 ### Fallbacks & Startup Behavior
 
 - Messages from any user ID other than `ALLOWED_USER_ID` are silently ignored.
-- All four environment variables (`BOT_TOKEN`, `ALLOWED_USER_ID`, `DOWNLOAD_DIR`, `TRANSMISSION_REMOTE`) are required at import time; if any are missing, `app.py` startup will fail with a `RuntimeError`.
+- `TELGRAM_BOT_ENABLE` defaults to `true` (so mobile deployments require no extra flag). Setting `TELGRAM_BOT_ENABLE=false` (case-insensitive, or `0`/`no`/`off`) disables the Telegram bot listener and skips requiring `BOT_TOKEN`, `ALLOWED_USER_ID`, `DOWNLOAD_DIR`, and `TRANSMISSION_REMOTE` (ideal when running on a laptop).
+- When `TELGRAM_BOT_ENABLE` is enabled (`true` or unset), all four Telegram environment variables are required at startup.
+
+---
+
+## 5. Monthly Financial Status Tracker (`modules/financial_status.py`)
+
+Provides a RESTful API backed by PostgreSQL for recording, filtering, updating, and deleting monthly financial snapshots:
+
+- **Atomic Batch Creation**: `POST /api/v1/financial-status` accepts a non-empty JSON list of snapshots (`yearMonth`, `typeOfFund`, `assetClassType`, signed integer `financialStatus` supporting negative values for debts). All items are validated and inserted in a single all-or-nothing transaction.
+- **Uniqueness & Seeded Lookups**: Enforces uniqueness per `(yearMonth, typeOfFund, assetClassType)` and validates against 6 predefined fund types and 12 predefined asset classes seeded automatically on first database access.
+- **Audit Timestamps**: Preserves `createdDateTime` and refreshes `lastUpdatedTime` on updates.
+
+### Fallbacks
+
+- Database configuration and schema initialization happen lazily on the first Financial Status request. If PostgreSQL environment variables are missing, `psycopg` is not installed, or the database is unreachable, other dashboard modules remain operational and Financial Status endpoints return `503 Service Unavailable`.
 
 ---
 
