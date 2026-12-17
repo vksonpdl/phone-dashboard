@@ -10,3 +10,9 @@ build/
 Thumbs.db
 *.tmp
 *.swp
+DO NOT CHECK IN/
+/.idea/.gitignore
+/.idea/misc.xml
+/.idea/modules.xml
+/.idea/phone-dashboard.iml
+/.idea/vcs.xml
