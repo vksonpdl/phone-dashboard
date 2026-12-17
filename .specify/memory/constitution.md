@@ -1,9 +1,9 @@
 <!--
 Sync Impact Report:
-- Version change: Initial Ratification (v1.0.0)
-- Modified principles: N/A (Initial creation from template)
-- Added sections: Core Principles (I. Modular Blueprint Architecture, II. Lightweight Vanilla Frontend, III. Robust Error Resilience, IV. Minimalist Dependencies, V. Simplicity & Maintainability), Technology & Architecture Constraints, Development Workflow, Governance.
-- Removed sections: Template placeholder sections replaced with concrete project policies.
+- Version change: 1.0.0 -> 1.1.0
+- Modified principles: N/A
+- Added sections: Core Principles (VI. Documentation Synchronization); Development Workflow & Conventions (Documentation Review & Update); Governance (Documentation Compliance).
+- Removed sections: N/A
 - Follow-up TODOs: None
 -->
 
@@ -26,6 +26,9 @@ Rely strictly on the Python standard library and Flask. Do not introduce alterna
 ### V. Simplicity & Maintainability
 Adhere strictly to YAGNI ("You Aren't Gonna Need It"). Keep code concise, readable, and tightly focused on core functionality. Do not modify unrelated classes, introduce speculative abstractions, or rewrite working legacy code.
 
+### VI. Documentation Synchronization
+Project documentation is a first-class artifact and must remain accurate and synchronized with the codebase at all times. Any change to features, modules, endpoints, configuration, dependencies, or workflows requires reviewing existing documentation and updating it in the same change set when affected.
+
 ## Technology & Architecture Constraints
 
 - **Language & Runtime**: Python 3.x.
@@ -40,11 +43,12 @@ Adhere strictly to YAGNI ("You Aren't Gonna Need It"). Keep code concise, readab
 - **Alignment**: Keep language version, build tool, package hierarchy, and testing framework strictly aligned with what is already present in this repo.
 - **Non-Regression**: Do not introduce alternative libraries, modify unrelated classes, or rewrite working legacy code.
 - **Verification**: Ensure all additions integrate cleanly with the existing auto-discovery mechanism and follow established error-handling patterns.
+- **Documentation Review & Update**: Every change (feature addition, bug fix affecting behavior, configuration change, or architectural update) must include a review of project documentation and corresponding updates to keep user, setup, API, and contributor docs accurate.
 
 ## Governance
 
 - **Supremacy**: This constitution supersedes all other informal practices and development habits within the project.
 - **Amendments**: Amendments require documented rationale, semantic version increments, and impact analysis via Sync Impact Reports.
-- **Compliance Review**: All code contributions, reviews, and architectural changes must verify compliance with these core principles and constraints.
+- **Compliance Review**: All code contributions, reviews, and architectural changes must verify compliance with these core principles and constraints, including confirming that project documentation has been reviewed and updated as needed.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-16 | **Last Amended**: 2026-11-16
+**Version**: 1.1.0 | **Ratified**: 2026-11-16 | **Last Amended**: 2026-12-17
