@@ -183,7 +183,7 @@ class TestFinancialStatusAPI(unittest.TestCase):
         bad_lookup = [
             {
                 "yearMonth": "2026-12",
-                "typeOfFund": "UnknownFund",
+                "typeOfFund": "Fixed",
                 "assetClassType": "HDFC",
                 "financialStatus": 100,
             }
@@ -232,6 +232,8 @@ class TestFinancialStatusAPI(unittest.TestCase):
             lookups_resp = self.client.get("/api/v1/financial-status/lookups")
             self.assertEqual(lookups_resp.status_code, 200)
             self.assertEqual(len(lookups_resp.get_json()["typeOfFund"]), 6)
+            self.assertIn("Retirement Fund", lookups_resp.get_json()["typeOfFund"])
+            self.assertNotIn("Fixed", lookups_resp.get_json()["typeOfFund"])
             self.assertEqual(len(lookups_resp.get_json()["assetClassType"]), 12)
 
         self.conn.single_row = None
@@ -270,6 +272,33 @@ class TestFinancialStatusAPI(unittest.TestCase):
             resp = self.client.get("/api/v1/financial-status")
         self.assertEqual(resp.status_code, 503)
         self.assertIn("error", resp.get_json())
+
+    def test_retirement_fund_type_supported_in_post_and_put(self):
+        now = datetime.datetime(2026, 12, 17, 12, 0, 0)
+        self.conn.single_row = (10, "2026-12", "Retirement Fund", "NPS", 409807, now, now)
+        post_payload = [
+            {
+                "yearMonth": "2026-12",
+                "typeOfFund": "Retirement Fund",
+                "assetClassType": "NPS",
+                "financialStatus": 409807,
+            }
+        ]
+        put_payload = {
+            "yearMonth": "2026-12",
+            "typeOfFund": "Retirement Fund",
+            "assetClassType": "NPS",
+            "financialStatus": 420000,
+        }
+        with patch.object(fs, "_get_ready_connection", return_value=self.conn):
+            post_resp = self.client.post("/api/v1/financial-status", json=post_payload)
+            self.assertEqual(post_resp.status_code, 201)
+            self.assertEqual(post_resp.get_json()["items"][0]["typeOfFund"], "Retirement Fund")
+
+            put_resp = self.client.put("/api/v1/financial-status/10", json=put_payload)
+            self.assertEqual(put_resp.status_code, 200)
+            self.assertEqual(put_resp.get_json()["typeOfFund"], "Retirement Fund")
+            self.assertEqual(put_resp.get_json()["financialStatus"], 420000)
 
 
 if __name__ == "__main__":

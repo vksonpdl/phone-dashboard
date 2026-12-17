@@ -18,7 +18,7 @@ TYPE_OF_FUND_SEEDS = (
     "Kuri",
     "Investment",
     "Debt",
-    "Fixed",
+    "Retirement Fund",
 )
 
 ASSET_CLASS_TYPE_SEEDS = (

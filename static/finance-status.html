@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Finance Status</title>
+  <link rel="stylesheet" href="/static/finance-status.css" />
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Finance Status Tracker</h1>
+      <p class="subtitle">Monthly net worth summary, fund-type progress, and batch entry</p>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button id="tab-btn-summary" class="tab-btn active" type="button" data-tab="summary" role="tab" aria-selected="true">
+      Index / Summary
+    </button>
+    <button id="tab-btn-add" class="tab-btn" type="button" data-tab="add" role="tab" aria-selected="false">
+      Finance Summary Updater
+    </button>
+  </nav>
+
+  <!-- Tab 1: Index / Summary -->
+  <section id="tab-summary" class="tab-panel active" role="tabpanel">
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <label for="month-select">Period:</label>
+        <select id="month-select"></select>
+      </div>
+      <button id="refresh-summary-btn" class="btn" type="button">Refresh</button>
+    </div>
+
+    <div id="summary-banner" class="banner hidden"></div>
+
+    <div id="summary-cards" class="cards"></div>
+
+    <div class="charts-row">
+      <div class="card chart-card">
+        <div class="chart-header">
+          <h2 class="section-title">Fund Type Allocation</h2>
+        </div>
+        <div id="chart-allocation-readout" class="chart-readout">Hover or click a slice to inspect allocation</div>
+        <div id="chart-allocation" class="chart-body"></div>
+        <div id="chart-allocation-note" class="chart-note hidden"></div>
+      </div>
+
+      <div class="card chart-card">
+        <div class="chart-header">
+          <h2 class="section-title">Asset Class Type Allocation</h2>
+        </div>
+        <div id="chart-asset-allocation-readout" class="chart-readout">Hover or click a slice to inspect allocation</div>
+        <div id="chart-asset-allocation" class="chart-body"></div>
+        <div id="chart-asset-allocation-note" class="chart-note hidden"></div>
+      </div>
+    </div>
+
+    <div class="card chart-card chart-full-row">
+      <div class="chart-header">
+        <h2 class="section-title">Fund-Type Progress Over Time</h2>
+        <select id="chart-range-select" aria-label="Chart time range">
+          <option value="1y" selected>Last 1 Year</option>
+          <option value="2y">2 Years</option>
+          <option value="3y">3 Years</option>
+          <option value="5y">5 Years</option>
+          <option value="10y">10 Years</option>
+          <option value="all">Complete</option>
+        </select>
+      </div>
+      <div id="chart-trend-readout" class="chart-readout">Hover or click a month to inspect values</div>
+      <div id="chart-trend" class="chart-body"></div>
+    </div>
+
+    <h2 class="section-title">Fund-Type Progress</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="sortable" data-table="fund" data-sort="fund">Type of Fund <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="fund" data-sort="current">Current Status <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="fund" data-sort="previous">Previous Month <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="fund" data-sort="delta">Monthly Progress (Δ) <span class="sort-ind"></span></th>
+          </tr>
+        </thead>
+        <tbody id="fund-summary-body"></tbody>
+        <tfoot id="fund-summary-foot"></tfoot>
+      </table>
+    </div>
+
+    <h2 class="section-title">Asset Class Breakdown</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="sortable" data-table="asset" data-sort="typeOfFund">Type of Fund <span class="sort-ind"></span></th>
+            <th class="sortable" data-table="asset" data-sort="assetClassType">Asset Class / Type <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="asset" data-sort="current">Current Status <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="asset" data-sort="previous">Previous Month <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="asset" data-sort="delta">Monthly Progress (Δ) <span class="sort-ind"></span></th>
+          </tr>
+        </thead>
+        <tbody id="line-items-body"></tbody>
+        <tfoot id="line-items-foot"></tfoot>
+      </table>
+    </div>
+  </section>
+
+  <!-- Tab 2: Finance Summary Updater -->
+  <section id="tab-add" class="tab-panel" role="tabpanel">
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <label for="updater-period-select">Period (Year-Month):</label>
+        <select id="updater-period-select"></select>
+      </div>
+      <button id="updater-refresh-btn" class="btn" type="button">Refresh</button>
+    </div>
+
+    <div id="add-status-banner" class="banner hidden"></div>
+
+    <h2 class="section-title">Add New Record</h2>
+    <form id="updater-add-form" class="card updater-add-card">
+      <div class="updater-add-grid">
+        <div class="field-group">
+          <label for="updater-add-fund">Type of Fund</label>
+          <select id="updater-add-fund" required></select>
+        </div>
+        <div class="field-group">
+          <label for="updater-add-asset">Asset Class / Type</label>
+          <select id="updater-add-asset" required></select>
+        </div>
+        <div class="field-group">
+          <label for="updater-add-status">Current Status</label>
+          <input id="updater-add-status" type="number" step="1" placeholder="e.g. 150000 or -50000" required />
+        </div>
+        <div class="field-group field-submit">
+          <button id="updater-add-submit" class="btn btn-primary" type="submit">+ Add Record</button>
+        </div>
+      </div>
+    </form>
+
+    <h2 class="section-title">Records for Selected Period</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Type of Fund</th>
+            <th>Asset Class / Type</th>
+            <th class="num">Current Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="updater-records-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <script src="/static/finance-status.js"></script>
+</body>
+</html>

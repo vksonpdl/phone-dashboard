@@ -5,20 +5,29 @@ Thank you for contributing to Phone Dashboard. All changes must follow the proje
 ## Repository Layout
 
 ```text
-app.py                  # Flask entry point & Blueprint auto-discovery (0.0.0.0:8080)
-modules/                # Standalone Flask Blueprints (one domain per file)
+app.py                   # Flask entry point, Blueprint auto-discovery & startup migrations
+migrations/              # Idempotent startup database migrations
+├── __init__.py
+└── migrate_fixed_to_emergency_fund.py
+modules/                 # Standalone Flask Blueprints (one domain per file)
 ├── system_info.py      # /api/system
 ├── wifi.py             # /api/wifi
 ├── torrents.py         # /api/torrents
 ├── telegram_bot.py     # /api/telegram + Telegram bot polling thread
-└── financial_status.py # /api/v1/financial-status (PostgreSQL-backed)
-static/                 # Plain HTML & Vanilla CSS frontend
+├── financial_status.py # /api/v1/financial-status (PostgreSQL-backed)
+└── finance_status_ui.py # /finance-status SPA route
+static/                 # Plain HTML, Vanilla CSS & JS frontends
 ├── index.html
-└── style.css
+├── style.css
+├── finance-status.html
+├── finance-status.css
+└── finance-status.js
 tests/                  # Unit tests (unittest)
 ├── test_system_info.py
 ├── test_financial_status.py
-└── test_telegram_bot.py
+├── test_telegram_bot.py
+├── test_finance_status_ui.py
+└── test_migrations.py
 docs/                   # Project documentation
 ├── features.md
 ├── api.md

@@ -67,7 +67,7 @@ Runs a background Telegram polling thread (started automatically when `app.py` i
   - `/download` or **Start Torrent Download**: Prompts for a `magnet:?xt=...` link (also accepts magnet links pasted directly) and starts the download via `TRANSMISSION_REMOTE -a <magnet> -w <DOWNLOAD_DIR>`.
   - `/status` or **Get Torrents Status**: Formats active/queued torrents from `TRANSMISSION_REMOTE -l`.
   - `/delete` or **Delete Torrent**: Prompts for a numeric torrent ID and runs `TRANSMISSION_REMOTE -t <id> --remove-and-delete`.
-  - `/deviceinfo` or **Get Device Info**: Sends a formatted summary of device IP, model, Android/kernel version, uptime, battery, storage, and RAM.
+  - `/deviceinfo` or **Get Device Info**: Sends a formatted summary of device IP, model, Android/kernel version, uptime, battery, storage, RAM, and clickable **Dashboard URLs** (`Device Monitor` at `http://<CurrentIP>:8080` and `Finance Status Tracker` at `http://<CurrentIP>:8080/finance-status`).
 - **Web Status Endpoint**: Exposes `/api/telegram/status` returning `{"running": true/false}`.
 
 ### Fallbacks & Startup Behavior
@@ -83,8 +83,14 @@ Runs a background Telegram polling thread (started automatically when `app.py` i
 Provides a RESTful API backed by PostgreSQL for recording, filtering, updating, and deleting monthly financial snapshots:
 
 - **Atomic Batch Creation**: `POST /api/v1/financial-status` accepts a non-empty JSON list of snapshots (`yearMonth`, `typeOfFund`, `assetClassType`, signed integer `financialStatus` supporting negative values for debts). All items are validated and inserted in a single all-or-nothing transaction.
-- **Uniqueness & Seeded Lookups**: Enforces uniqueness per `(yearMonth, typeOfFund, assetClassType)` and validates against 6 predefined fund types and 12 predefined asset classes seeded automatically on first database access.
+- **Uniqueness & Seeded Lookups**: Enforces uniqueness per `(yearMonth, typeOfFund, assetClassType)` and validates against 6 predefined fund types (`Savings`, `Emergency Fund`, `Kuri`, `Investment`, `Debt`, `Retirement Fund`) and 12 predefined asset classes seeded automatically on first database access. Any legacy `Fixed` records are automatically migrated to `Emergency Fund` on startup (`migrations/migrate_fixed_to_emergency_fund.py`).
 - **Audit Timestamps**: Preserves `createdDateTime` and refreshes `lastUpdatedTime` on updates.
+- **Finance Status SPA (`/finance-status`)**: Standalone two-tab single-page app (`modules/finance_status_ui.py` + `static/finance-status.{html,css,js}`) featuring:
+  - **Index / Summary**: Displays Net Worth, Gross Assets, Total Liabilities, two side-by-side 50:50 allocation donut charts above a full-width **Fund-Type Progress Over Time** chart, a **Fund-Type Progress** table (with a pinned **Total** row), and an **Asset Class Breakdown** table (with a pinned **Total** row; both tables support ascending/descending click sorting across all text and numeric columns):
+    - **Fund Type Allocation (Round Donut)**: Shows positive fund-type allocation shares for the selected month (excluding non-positive categories with a note) and supports hover/click slice inspection.
+    - **Asset Class Type Allocation (Round Donut)**: Shows positive asset-class allocation shares for the selected month (excluding non-positive categories with a note) and supports hover/click slice inspection.
+    - **Fund-Type Progress Over Time**: Spans the full row directly below both allocation charts, plotting each `Type of Fund`'s monthly `Current Status` up to the selected **Period** dropdown value across a selectable time range (`Last 1 Year` default, `2 Years`, `3 Years`, `5 Years`, `10 Years`, `Complete`), showing missing months as line gaps (`"Missing"` on hover/click).
+  - **Finance Summary Updater**: Features a global **Period (Year-Month)** dropdown (current `YYYY-MM` combined with all distinct `year_month` values from `financial_status`, deduplicated and sorted descending, defaulting to the current `YYYY-MM`), a period-filtered **Records Table** with inline **Edit** (`PUT /api/v1/financial-status/<id>`) and **Delete** (`DELETE /api/v1/financial-status/<id>`) actions plus an empty-state message when no records exist, and a single-record **Add Record** form (`POST /api/v1/financial-status`) with `Type of Fund` and `Asset Class / Type` dropdowns from `/api/v1/financial-status/lookups`, signed integer `Current Status` support, and duplicate-entry error reporting (`409 Conflict`).
 
 ### Fallbacks
 
