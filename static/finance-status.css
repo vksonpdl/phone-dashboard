@@ -30,7 +30,7 @@ html[data-theme="light"] {
   --chart-label: #1f2328;
 }
 
-body, .card, .table-wrap, table, th, td, select, input, .btn, .tab-btn, .modal-dialog {
+body, .card, .table-wrap, table, th, td, select, input, textarea, .btn, .tab-btn, .modal-dialog {
   transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
@@ -108,12 +108,12 @@ header h1 {
   gap: 10px;
 }
 
-select, input, button {
+select, input, textarea, button {
   font-family: inherit;
   font-size: 0.9rem;
 }
 
-select, input {
+select, input, textarea {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
@@ -542,10 +542,13 @@ th.sortable:hover {
   #refresh-summary-btn,
   #updater-refresh-btn,
   #config-refresh-btn,
+  #prompts-refresh-btn,
   .chart-readout,
   #chart-range-select,
   #updater-add-form,
   #config-add-form,
+  #prompts-add-form,
+  .prompt-actions,
   .modal-backdrop,
   .banner,
   #tab-add th:last-child,
@@ -560,4 +563,54 @@ th.sortable:hover {
     break-inside: avoid;
     box-shadow: none;
   }
+}
+
+.prompt-textarea {
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.prompts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.prompt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prompt-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.prompt-title {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.prompt-meta {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.prompt-body {
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px;
+  margin: 0;
 }

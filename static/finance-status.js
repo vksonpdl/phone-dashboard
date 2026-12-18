@@ -16,6 +16,8 @@
     updaterPeriod: null,
     updaterRecords: [],
     editingRecordId: null,
+    prompts: [],
+    editingPromptId: null,
   };
 
   const FUND_COLORS = {
@@ -71,6 +73,12 @@
   const configAssetName = document.getElementById("config-asset-name");
   const configFundCheckboxes = document.getElementById("config-fund-checkboxes");
   const configMappingsBody = document.getElementById("config-mappings-body");
+  const promptsRefreshBtn = document.getElementById("prompts-refresh-btn");
+  const promptsStatusBanner = document.getElementById("prompts-status-banner");
+  const promptsAddForm = document.getElementById("prompts-add-form");
+  const promptsAddTitle = document.getElementById("prompts-add-title");
+  const promptsAddText = document.getElementById("prompts-add-text");
+  const promptsListEl = document.getElementById("prompts-list");
   const confirmModal = document.getElementById("updater-confirm-modal");
   const confirmTitleEl = document.getElementById("updater-confirm-title");
   const confirmMessageEl = document.getElementById("updater-confirm-message");
@@ -167,6 +175,8 @@
         renderConfigFundCheckboxes();
       }
       loadConfigMappings();
+    } else if (targetTab === "prompts") {
+      loadPrompts();
     }
   }
 
@@ -1353,6 +1363,245 @@
   document.querySelectorAll(".btn-print").forEach((btn) => {
     btn.addEventListener("click", () => window.print());
   });
+
+  async function loadPrompts() {
+    try {
+      const res = await fetch("/api/v1/prompts");
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      state.prompts = Array.isArray(data.items) ? data.items : [];
+      state.editingPromptId = null;
+      renderPrompts();
+    } catch (err) {
+      setBanner(promptsStatusBanner, "error", `Unable to load prompts: ${err.message}`);
+    }
+  }
+
+  async function copyPromptText(prompt) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(prompt.promptText);
+      } else {
+        const ta = document.createElement("textarea");
+        ta.value = prompt.promptText;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        ta.remove();
+      }
+      setBanner(promptsStatusBanner, "success", `Copied '${prompt.title}' to clipboard.`);
+    } catch (err) {
+      setBanner(promptsStatusBanner, "error", `Unable to copy prompt: ${err.message}`);
+    }
+  }
+
+  function renderPrompts() {
+    if (!promptsListEl) return;
+    promptsListEl.innerHTML = "";
+    if (!state.prompts || state.prompts.length === 0) {
+      promptsListEl.innerHTML = `<div class="card empty-row">No saved prompts yet. Use the form above to add one.</div>`;
+      return;
+    }
+
+    state.prompts.forEach((p) => {
+      const card = document.createElement("div");
+      card.className = "card prompt-card";
+
+      if (state.editingPromptId === p.id) {
+        const titleGroup = document.createElement("div");
+        titleGroup.className = "field-group";
+        const titleLabel = document.createElement("label");
+        titleLabel.textContent = "Prompt Title";
+        const titleInput = document.createElement("input");
+        titleInput.type = "text";
+        titleInput.value = p.title;
+        titleGroup.append(titleLabel, titleInput);
+
+        const textGroup = document.createElement("div");
+        textGroup.className = "field-group";
+        const textLabel = document.createElement("label");
+        textLabel.textContent = "Prompt Content";
+        const textArea = document.createElement("textarea");
+        textArea.className = "prompt-textarea";
+        textArea.rows = 6;
+        textArea.value = p.promptText;
+        textGroup.append(textLabel, textArea);
+
+        const actions = document.createElement("div");
+        actions.className = "action-group prompt-actions";
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.className = "btn btn-primary";
+        saveBtn.textContent = "Save";
+        saveBtn.addEventListener("click", () => handleUpdatePrompt(p, titleInput.value, textArea.value));
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "btn btn-secondary";
+        cancelBtn.textContent = "Cancel";
+        cancelBtn.addEventListener("click", () => {
+          state.editingPromptId = null;
+          renderPrompts();
+        });
+
+        actions.append(saveBtn, cancelBtn);
+        card.append(titleGroup, textGroup, actions);
+      } else {
+        const header = document.createElement("div");
+        header.className = "prompt-header";
+
+        const titleWrap = document.createElement("div");
+        const titleEl = document.createElement("div");
+        titleEl.className = "prompt-title";
+        titleEl.textContent = p.title;
+        const metaEl = document.createElement("div");
+        metaEl.className = "prompt-meta";
+        metaEl.textContent = `Updated: ${p.updatedAt}`;
+        titleWrap.append(titleEl, metaEl);
+
+        const actions = document.createElement("div");
+        actions.className = "action-group prompt-actions";
+
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "btn";
+        copyBtn.textContent = "Copy";
+        copyBtn.addEventListener("click", () => copyPromptText(p));
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn btn-secondary";
+        editBtn.textContent = "Edit";
+        editBtn.addEventListener("click", () => {
+          state.editingPromptId = p.id;
+          renderPrompts();
+        });
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "btn btn-danger";
+        deleteBtn.textContent = "Delete";
+        deleteBtn.addEventListener("click", () => handleDeletePrompt(p));
+
+        actions.append(copyBtn, editBtn, deleteBtn);
+        header.append(titleWrap, actions);
+
+        const bodyEl = document.createElement("pre");
+        bodyEl.className = "prompt-body";
+        bodyEl.textContent = p.promptText;
+
+        card.append(header, bodyEl);
+      }
+
+      promptsListEl.appendChild(card);
+    });
+  }
+
+  async function handleUpdatePrompt(prompt, rawTitle, rawText) {
+    const title = rawTitle.trim();
+    if (!title || !rawText || !rawText.trim()) {
+      setBanner(promptsStatusBanner, "error", "Both Prompt Title and Prompt Content are required.");
+      return;
+    }
+    const confirmed = await requestConfirmation({
+      title: "Confirm Update Prompt",
+      message: `Update prompt '${title}'?`,
+      confirmText: "Confirm",
+      confirmClass: "btn btn-primary",
+    });
+    if (!confirmed) return;
+
+    setBanner(promptsStatusBanner, "info", "Updating prompt...");
+    try {
+      const res = await fetch(`/api/v1/prompts/${prompt.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, promptText: rawText }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner(promptsStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Update failed"}`);
+        return;
+      }
+      state.editingPromptId = null;
+      setBanner(promptsStatusBanner, "success", `Updated prompt '${data.title}'.`);
+      await loadPrompts();
+    } catch (err) {
+      setBanner(promptsStatusBanner, "error", `Network error: ${err.message}`);
+    }
+  }
+
+  async function handleDeletePrompt(prompt) {
+    const confirmed = await requestConfirmation({
+      title: "Confirm Delete Prompt",
+      message: `Delete prompt '${prompt.title}'?`,
+      confirmText: "Confirm",
+      confirmClass: "btn btn-danger",
+    });
+    if (!confirmed) return;
+
+    setBanner(promptsStatusBanner, "info", "Deleting prompt...");
+    try {
+      const res = await fetch(`/api/v1/prompts/${prompt.id}`, { method: "DELETE" });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner(promptsStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Delete failed"}`);
+        return;
+      }
+      setBanner(promptsStatusBanner, "success", `Deleted prompt '${prompt.title}'.`);
+      await loadPrompts();
+    } catch (err) {
+      setBanner(promptsStatusBanner, "error", `Network error: ${err.message}`);
+    }
+  }
+
+  if (promptsRefreshBtn) {
+    promptsRefreshBtn.addEventListener("click", loadPrompts);
+  }
+
+  if (promptsAddForm) {
+    promptsAddForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const title = promptsAddTitle.value.trim();
+      const promptText = promptsAddText.value;
+      if (!title || !promptText || !promptText.trim()) {
+        setBanner(promptsStatusBanner, "error", "Both Prompt Title and Prompt Content are required.");
+        return;
+      }
+
+      const confirmed = await requestConfirmation({
+        title: "Confirm Add Prompt",
+        message: `Save new prompt '${title}'?`,
+        confirmText: "Confirm",
+        confirmClass: "btn btn-primary",
+      });
+      if (!confirmed) return;
+
+      setBanner(promptsStatusBanner, "info", "Saving prompt...");
+      try {
+        const res = await fetch("/api/v1/prompts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title, promptText }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setBanner(promptsStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Save failed"}`);
+          return;
+        }
+        promptsAddTitle.value = "";
+        promptsAddText.value = "";
+        setBanner(promptsStatusBanner, "success", `Saved prompt '${data.title}'.`);
+        await loadPrompts();
+      } catch (err) {
+        setBanner(promptsStatusBanner, "error", `Network error: ${err.message}`);
+      }
+    });
+  }
 
   // Initial load
   initTheme();

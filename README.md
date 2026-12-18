@@ -8,7 +8,7 @@ A lightweight, modular web dashboard for monitoring and controlling an Android p
 - **Wi-Fi & Connected Devices**: Active Wi-Fi SSID, signal strength (RSSI), link speed, frequency band, gateway, connection duration, and nearby ARP/neighbor devices.
 - **Torrent Management**: View active Transmission downloads, list completed files, and download completed files directly from the phone.
 - **Telegram Bot Control**: Start magnet downloads, check torrent status, delete torrents, query device info, and download full PostgreSQL DB backups (`DB Backup`) remotely from Telegram.
-- **Monthly Financial Status Tracker**: Record (atomic batch), retrieve/filter, update, and delete monthly financial status snapshots backed by PostgreSQL, with a dedicated SPA UI at `/finance-status`.
+- **Monthly Financial Status Tracker**: Record (atomic batch), retrieve/filter, update, and delete monthly financial status snapshots backed by PostgreSQL, with a dedicated SPA UI at `/finance-status` (including **Summary**, **Finance Summary Updater**, **Config Mapping**, and **Prompts**).
 
 ## Request Sequence Flow
 
