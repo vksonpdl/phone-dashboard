@@ -16,6 +16,8 @@ class TestFinanceStatusUI(unittest.TestCase):
         self.assertIn("Summary", html)
         self.assertNotIn("Index / Summary", html)
         self.assertIn("theme-toggle-btn", html)
+        self.assertIn("🌙 Dark", html)
+        self.assertIn('title="Toggle Dark/Light Mode"', html)
         self.assertIn("print-summary-btn", html)
         self.assertIn("print-updater-btn", html)
         self.assertIn("print-config-btn", html)
@@ -62,6 +64,25 @@ class TestFinanceStatusUI(unittest.TestCase):
         self.assertLess(html.index("charts-row"), html.index("chart-asset-allocation"))
         self.assertLess(html.index("chart-asset-allocation"), html.index("chart-trend"))
         self.assertLess(html.index("chart-trend"), html.index("Fund-Type Progress"))
+
+    def test_finance_status_theme_toggle_consistency(self):
+        import os
+
+        base = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(base, "static", "finance-status.html"), "r", encoding="utf-8") as f:
+            html = f.read()
+        with open(os.path.join(base, "static", "finance-status.css"), "r", encoding="utf-8") as f:
+            css = f.read()
+        with open(os.path.join(base, "static", "finance-status.js"), "r", encoding="utf-8") as f:
+            js = f.read()
+
+        self.assertIn('id="theme-toggle-btn"', html)
+        self.assertIn('title="Toggle Dark/Light Mode"', html)
+        self.assertIn("🌙 Dark", html)
+        self.assertIn(".theme-toggle-btn", css)
+        self.assertIn("☀️ Light", js)
+        self.assertIn("🌙 Dark", js)
+        self.assertIn("motohub-theme", js)
 
 
 if __name__ == "__main__":

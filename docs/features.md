@@ -102,6 +102,17 @@ Provides a RESTful API backed by PostgreSQL for recording, filtering, updating, 
 
 ---
 
+## 6. Alerts Management (`modules/alerts.py`)
+
+Provides a PostgreSQL-backed alerts log (`alerts` table) and a new **Alerts** tab in **Patoli MotoHub-dashboard** (`static/index.html`):
+
+- **Severity Levels & Multi-Line Messages**: Supports `INFO`, `WARN`, and `ERROR` alerts with color-coded badges and preserved newlines for long multi-line messages.
+- **Server-Side Sorting & Pagination**: `GET /api/alerts` defaults to `created_at desc` and supports sorting by `alert_type`, `created_at` (displayed as **GENERATED AT**), or `alert_message` (`asc`/`desc`) and pagination (`page`, `page_size` / `limit`). Clicking any table header toggles sort order, displays an active sort indicator, and resets to page 1.
+- **Theme & Confirmation Controls**: Includes a header Dark Mode / Light Mode toggle across **Patoli MotoHub-dashboard**, a clean `"No alerts found"` empty state, and **Confirm / Cancel** confirmation popups before row **Delete** or **Clear All** actions.
+- **Authentication**: Protects `/api/alerts` endpoints via Google OAuth session or `X-API-Key` header when auth is configured.
+
+---
+
 ## Environment Compatibility & Troubleshooting
 
 | Symptom | Likely Cause | Resolution |
