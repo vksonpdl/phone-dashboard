@@ -58,6 +58,45 @@
   const updaterAddAsset = document.getElementById("updater-add-asset");
   const updaterAddStatus = document.getElementById("updater-add-status");
   const updaterRecordsBody = document.getElementById("updater-records-body");
+  const confirmModal = document.getElementById("updater-confirm-modal");
+  const confirmTitleEl = document.getElementById("updater-confirm-title");
+  const confirmMessageEl = document.getElementById("updater-confirm-message");
+  const confirmOkBtn = document.getElementById("updater-confirm-btn");
+  const confirmCancelBtn = document.getElementById("updater-cancel-btn");
+
+  function requestConfirmation({ title, message, confirmText = "Confirm", confirmClass = "btn btn-primary" }) {
+    return new Promise((resolve) => {
+      confirmTitleEl.textContent = title;
+      confirmMessageEl.textContent = message;
+      confirmOkBtn.textContent = confirmText;
+      confirmOkBtn.className = confirmClass;
+      confirmModal.classList.remove("hidden");
+
+      const cleanup = (result) => {
+        confirmModal.classList.add("hidden");
+        confirmOkBtn.removeEventListener("click", onConfirm);
+        confirmCancelBtn.removeEventListener("click", onCancel);
+        confirmModal.removeEventListener("click", onBackdrop);
+        document.removeEventListener("keydown", onKeydown);
+        resolve(result);
+      };
+
+      const onConfirm = () => cleanup(true);
+      const onCancel = () => cleanup(false);
+      const onBackdrop = (e) => {
+        if (e.target === confirmModal) cleanup(false);
+      };
+      const onKeydown = (e) => {
+        if (e.key === "Escape") cleanup(false);
+      };
+
+      confirmOkBtn.addEventListener("click", onConfirm);
+      confirmCancelBtn.addEventListener("click", onCancel);
+      confirmModal.addEventListener("click", onBackdrop);
+      document.addEventListener("keydown", onKeydown);
+      confirmOkBtn.focus();
+    });
+  }
 
   function fmtCurrency(num) {
     if (num === null || num === undefined || Number.isNaN(num)) return "N/A";
@@ -839,6 +878,13 @@
       setBanner(addStatusBanner, "error", "Current Status must be a valid integer.");
       return;
     }
+    const confirmed = await requestConfirmation({
+      title: "Confirm Update",
+      message: `Update ${rec.typeOfFund} / ${rec.assetClassType} for ${rec.yearMonth} to ${fmtCurrency(Number(rawValue))}?`,
+      confirmText: "Confirm",
+      confirmClass: "btn btn-primary",
+    });
+    if (!confirmed) return;
     setBanner(addStatusBanner, "info", "Updating record...");
     try {
       const res = await fetch(`/api/v1/financial-status/${rec.id}`, {
@@ -874,6 +920,13 @@
   }
 
   async function handleDeleteRecord(rec) {
+    const confirmed = await requestConfirmation({
+      title: "Confirm Delete",
+      message: `Delete ${rec.typeOfFund} / ${rec.assetClassType} (${fmtCurrency(rec.financialStatus)}) for ${rec.yearMonth}?`,
+      confirmText: "Confirm",
+      confirmClass: "btn btn-danger",
+    });
+    if (!confirmed) return;
     setBanner(addStatusBanner, "info", "Deleting record...");
     try {
       const res = await fetch(`/api/v1/financial-status/${rec.id}`, {
@@ -923,6 +976,14 @@
       setBanner(addStatusBanner, "error", "Current Status must be a valid integer.");
       return;
     }
+
+    const confirmed = await requestConfirmation({
+      title: "Confirm Add Record",
+      message: `Add ${typeOfFund} / ${assetClassType} (${fmtCurrency(Number(rawStatus))}) for ${yearMonth}?`,
+      confirmText: "Confirm",
+      confirmClass: "btn btn-primary",
+    });
+    if (!confirmed) return;
 
     const payload = [
       {

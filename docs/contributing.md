@@ -5,10 +5,7 @@ Thank you for contributing to Phone Dashboard. All changes must follow the proje
 ## Repository Layout
 
 ```text
-app.py                   # Flask entry point, Blueprint auto-discovery & startup migrations
-migrations/              # Idempotent startup database migrations
-├── __init__.py
-└── migrate_fixed_to_emergency_fund.py
+app.py                   # Flask entry point & Blueprint auto-discovery
 modules/                 # Standalone Flask Blueprints (one domain per file)
 ├── system_info.py      # /api/system
 ├── wifi.py             # /api/wifi

@@ -1,7 +1,6 @@
 import os
 import importlib
 from flask import Flask, send_from_directory
-from migrations.migrate_fixed_to_emergency_fund import run_migration
 
 app = Flask(__name__, static_folder="static")
 
@@ -13,8 +12,6 @@ for filename in sorted(os.listdir(MODULES_DIR)):
         mod = importlib.import_module(module_name)
         if hasattr(mod, "bp"):
             app.register_blueprint(mod.bp)
-
-run_migration()
 
 @app.get("/")
 def serve_ui():
