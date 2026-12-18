@@ -1,8 +1,8 @@
 <!--
 Sync Impact Report:
-- Version change: 1.1.0 -> 1.2.0
+- Version change: 1.3.0 -> 1.4.0
 - Modified principles: N/A
-- Added sections: Core Principles (VII. Telegram Feature Gating)
+- Added sections: Core Principles (IX. Dual-Channel Alerting & Fault Isolation)
 - Removed sections: N/A
 - Follow-up TODOs: None
 -->
@@ -32,6 +32,15 @@ Project documentation is a first-class artifact and must remain accurate and syn
 ### VII. Telegram Feature Gating
 All Telegram features—including bot polling, command and menu handlers, background schedulers, and outbound Telegram notifications—MUST respect `TELGRAM_BOT_ENABLE` and remain completely disabled whenever `TELGRAM_BOT_ENABLE` is `false` (case-insensitive, or `0`/`no`/`off`). When disabled, Telegram components MUST NOT start background threads, dispatch Telegram API calls, or require Telegram-specific environment variables (`BOT_TOKEN`, `ALLOWED_USER_ID`, `DOWNLOAD_DIR`, `TRANSMISSION_REMOTE`), allowing local and non-Telegram deployments (such as laptop mode) to run cleanly.
 
+### VIII. Mandatory Confirmation for Data-Modifying UI Actions
+Every UI button click or action across the entire application that modifies persisted or application data—including creating/inserting, updating/editing, saving, soft-deleting, re-activating, or permanently deleting records—MUST display a confirmation popup before executing the mutation. The confirmation popup MUST include both a **Confirm** button (which proceeds with the requested action) and a **Cancel** button (which closes the popup and aborts without making any changes), preventing accidental data modifications.
+
+### IX. Dual-Channel Alerting & Fault Isolation
+Whenever any application alert is triggered, the alerting workflow MUST automatically perform both of the following actions independently:
+- **Database Persistence**: Call `POST /api/alerts` (using the configured authentication, such as the `X-API-Key` header for internal calls) to persist the record in the `alerts` table with `alert_type` (`INFO`, `WARN`, or `ERROR`) and `alert_message`.
+- **Telegram Notification**: When `TELGRAM_BOT_ENABLE` is enabled (`true`), send a Telegram message to `ALLOWED_USER_ID` (using `BOT_TOKEN`) containing both `alert_type` and `alert_message` (and skip Telegram dispatch entirely when `TELGRAM_BOT_ENABLE` is `false`, per Principle VII).
+- **Fault Isolation**: Both steps MUST execute independently so that a Telegram API failure never prevents persisting the alert to the database, and a database persistence failure never prevents sending the Telegram notification. Any failure in either channel MUST be logged gracefully without crashing or interrupting the main application flow.
+
 ## Technology & Architecture Constraints
 
 - **Language & Runtime**: Python 3.x.
@@ -54,4 +63,4 @@ All Telegram features—including bot polling, command and menu handlers, backgr
 - **Amendments**: Amendments require documented rationale, semantic version increments, and impact analysis via Sync Impact Reports.
 - **Compliance Review**: All code contributions, reviews, and architectural changes must verify compliance with these core principles and constraints, including confirming that project documentation has been reviewed and updated as needed.
 
-**Version**: 1.2.0 | **Ratified**: 2026-11-16 | **Last Amended**: 2026-12-18
+**Version**: 1.4.0 | **Ratified**: 2026-11-16 | **Last Amended**: 2026-12-18

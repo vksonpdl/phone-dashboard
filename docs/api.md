@@ -80,3 +80,14 @@ All four Telegram variables below are required at startup **only when `TELGRAM_B
 
 - **Never commit secrets**: Do not hardcode `BOT_TOKEN` or `ALLOWED_USER_ID` in source files or commit `.env*` files to version control.
 - **Network exposure**: Because `app.py` binds to `0.0.0.0:8080` without web-level authentication, run the server only on trusted local/private networks and avoid port-forwarding it to the public internet.
+
+---
+
+## Alerts API (`modules/alerts.py`)
+
+Protected by Google OAuth session or `X-API-Key` header (when `API_KEY` / `ALLOWED_USER_EMAIL` / `GOOGLE_CLIENT_ID` is configured):
+
+- `GET /api/alerts?page=1&page_size=10&sort_by=created_at&sort_order=desc` — Returns `{ "alerts": [...], "total_count", "page", "page_size", "total_pages" }`.
+- `POST /api/alerts` — Creates an alert (`alert_type`: `INFO` | `WARN` | `ERROR`, non-empty `alert_message`).
+- `DELETE /api/alerts/<id>` — Deletes a single alert (`404` if not found).
+- `DELETE /api/alerts` — Clears all alerts.

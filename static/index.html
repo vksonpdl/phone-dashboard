@@ -20,6 +20,7 @@
         <option value="0">Off</option>
       </select>
       <button id="refresh-now">↻</button>
+      <button id="theme-toggle-btn" class="btn" type="button" title="Toggle Dark/Light Mode">🌙 Dark</button>
     </div>
   </header>
 
@@ -28,6 +29,7 @@
     <button class="tab-btn active" data-tab="system">System Overview</button>
     <button class="tab-btn" data-tab="torrents">Torrent Status</button>
     <button class="tab-btn" data-tab="wifi">Wi-Fi Dashboard</button>
+    <button class="tab-btn" data-tab="alerts">Alerts</button>
   </nav>
 
   <!-- TAB 1: System Overview -->
@@ -101,6 +103,48 @@
       </div>
     </div>
   </section>
+
+  <!-- TAB 4: Alerts -->
+  <section id="tab-alerts" class="tab-panel">
+    <div class="card">
+      <div class="alerts-header">
+        <h2>System &amp; Application Alerts</h2>
+        <div class="alerts-actions">
+          <button id="alerts-clear-all-btn" class="btn btn-danger" type="button" disabled>Clear All</button>
+        </div>
+      </div>
+      <div id="alerts-error-banner" class="alerts-banner hidden"></div>
+      <div id="alerts-table-container" class="table-scroll">Loading alerts...</div>
+      <div id="alerts-pagination" class="alerts-pagination">
+        <div class="alerts-page-size">
+          <label for="alerts-page-size-select">Rows per page:</label>
+          <select id="alerts-page-size-select">
+            <option value="10" selected>10</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
+          </select>
+          <span id="alerts-total-count">Total: 0</span>
+        </div>
+        <div class="alerts-page-controls">
+          <button id="alerts-prev-btn" class="btn" type="button" disabled>Previous</button>
+          <span id="alerts-page-indicator">Page 1 of 1</span>
+          <button id="alerts-next-btn" class="btn" type="button" disabled>Next</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Confirmation Popup Modal -->
+  <div id="alerts-confirm-modal" class="alerts-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="alerts-modal-title">
+    <div class="alerts-modal">
+      <h3 id="alerts-modal-title">Confirm Action</h3>
+      <p id="alerts-modal-message">Are you sure you want to proceed?</p>
+      <div class="alerts-modal-actions">
+        <button id="alerts-modal-cancel" class="btn" type="button">Cancel</button>
+        <button id="alerts-modal-confirm" class="btn btn-danger" type="button">Confirm</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     let activeTab = "system";
@@ -284,8 +328,245 @@
         });
         table.appendChild(tbody);
         box.replaceChildren(table);
+      },
+      alerts: async () => {
+        await loadAlerts();
       }
     };
+
+    const alertsState = {
+      page: 1,
+      pageSize: 10,
+      sortBy: "created_at",
+      sortOrder: "desc",
+      totalPages: 1,
+      totalCount: 0,
+      pendingAction: null
+    };
+
+    function applyTheme(theme) {
+      const normalized = theme === "light" ? "light" : "dark";
+      document.documentElement.setAttribute("data-theme", normalized);
+      localStorage.setItem("motohub-theme", normalized);
+      const toggleBtn = document.getElementById("theme-toggle-btn");
+      if (toggleBtn) {
+        toggleBtn.textContent = normalized === "light" ? "☀️ Light" : "🌙 Dark";
+      }
+    }
+
+    applyTheme(localStorage.getItem("motohub-theme") || "dark");
+    document.getElementById("theme-toggle-btn").addEventListener("click", () => {
+      const current = document.documentElement.getAttribute("data-theme") || "dark";
+      applyTheme(current === "light" ? "dark" : "light");
+    });
+
+    function openAlertsConfirmModal(title, message, onConfirm) {
+      alertsState.pendingAction = onConfirm;
+      document.getElementById("alerts-modal-title").textContent = title;
+      document.getElementById("alerts-modal-message").textContent = message;
+      document.getElementById("alerts-confirm-modal").classList.remove("hidden");
+    }
+
+    function closeAlertsConfirmModal() {
+      alertsState.pendingAction = null;
+      document.getElementById("alerts-confirm-modal").classList.add("hidden");
+    }
+
+    document.getElementById("alerts-modal-cancel").addEventListener("click", closeAlertsConfirmModal);
+    document.getElementById("alerts-modal-confirm").addEventListener("click", async () => {
+      const action = alertsState.pendingAction;
+      closeAlertsConfirmModal();
+      if (typeof action === "function") {
+        await action();
+      }
+    });
+
+    function showAlertsError(msg) {
+      const banner = document.getElementById("alerts-error-banner");
+      if (!msg) {
+        banner.textContent = "";
+        banner.classList.add("hidden");
+        return;
+      }
+      banner.textContent = msg;
+      banner.classList.remove("hidden");
+    }
+
+    function formatAlertDate(isoString) {
+      const dt = new Date(isoString);
+      return Number.isNaN(dt.getTime()) ? String(isoString || "") : dt.toLocaleString();
+    }
+
+    function renderAlertsTable(alerts) {
+      const container = document.getElementById("alerts-table-container");
+      if (!alerts || alerts.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "wifi-empty";
+        empty.textContent = "No alerts found";
+        container.replaceChildren(empty);
+        return;
+      }
+
+      const table = document.createElement("table");
+      table.className = "wifi-table alerts-table";
+
+      const thead = document.createElement("thead");
+      const headRow = document.createElement("tr");
+      const columns = [
+        { key: "alert_type", label: "Alert Type" },
+        { key: "created_at", label: "Generated At" },
+        { key: "alert_message", label: "Message" }
+      ];
+
+      columns.forEach(col => {
+        const th = document.createElement("th");
+        th.className = "sortable";
+        th.textContent = col.label;
+        if (alertsState.sortBy === col.key) {
+          const indicator = document.createElement("span");
+          indicator.className = "sort-indicator";
+          indicator.textContent = alertsState.sortOrder === "asc" ? "▲" : "▼";
+          th.appendChild(indicator);
+        }
+        th.addEventListener("click", () => {
+          if (alertsState.sortBy === col.key) {
+            alertsState.sortOrder = alertsState.sortOrder === "asc" ? "desc" : "asc";
+          } else {
+            alertsState.sortBy = col.key;
+            alertsState.sortOrder = col.key === "created_at" ? "desc" : "asc";
+          }
+          alertsState.page = 1;
+          loadAlerts();
+        });
+        headRow.appendChild(th);
+      });
+
+      const actionTh = document.createElement("th");
+      actionTh.textContent = "Actions";
+      headRow.appendChild(actionTh);
+      thead.appendChild(headRow);
+      table.appendChild(thead);
+
+      const tbody = document.createElement("tbody");
+      alerts.forEach(alert => {
+        const row = document.createElement("tr");
+
+        const typeTd = document.createElement("td");
+        const badge = document.createElement("span");
+        const level = String(alert.alert_type || "INFO").toUpperCase();
+        badge.className = `alert-badge badge-${level.toLowerCase()}`;
+        badge.textContent = level;
+        typeTd.appendChild(badge);
+        row.appendChild(typeTd);
+
+        const dateTd = document.createElement("td");
+        dateTd.textContent = formatAlertDate(alert.created_at);
+        row.appendChild(dateTd);
+
+        const msgTd = document.createElement("td");
+        msgTd.className = "alert-message-cell";
+        msgTd.textContent = alert.alert_message || "";
+        row.appendChild(msgTd);
+
+        const actionTd = document.createElement("td");
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-danger";
+        delBtn.textContent = "Delete";
+        delBtn.addEventListener("click", () => {
+          openAlertsConfirmModal(
+            "Delete Alert",
+            `Are you sure you want to delete alert #${alert.id}?`,
+            async () => {
+              const res = await fetch(`/api/alerts/${alert.id}`, { method: "DELETE" });
+              if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                showAlertsError(err.error || "Failed to delete alert");
+                return;
+              }
+              if (alerts.length === 1 && alertsState.page > 1) {
+                alertsState.page -= 1;
+              }
+              await loadAlerts();
+            }
+          );
+        });
+        actionTd.appendChild(delBtn);
+        row.appendChild(actionTd);
+
+        tbody.appendChild(row);
+      });
+
+      table.appendChild(tbody);
+      container.replaceChildren(table);
+    }
+
+    async function loadAlerts() {
+      showAlertsError("");
+      const params = new URLSearchParams({
+        page: String(alertsState.page),
+        page_size: String(alertsState.pageSize),
+        sort_by: alertsState.sortBy,
+        sort_order: alertsState.sortOrder
+      });
+
+      const res = await fetch(`/api/alerts?${params.toString()}`);
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showAlertsError(err.error || `Failed to load alerts (${res.status})`);
+        return;
+      }
+
+      const data = await res.json();
+      alertsState.totalCount = data.total_count || 0;
+      alertsState.totalPages = data.total_pages || 1;
+      alertsState.page = data.page || 1;
+
+      renderAlertsTable(data.alerts || []);
+
+      document.getElementById("alerts-total-count").textContent = `Total: ${alertsState.totalCount}`;
+      document.getElementById("alerts-page-indicator").textContent = `Page ${alertsState.page} of ${alertsState.totalPages}`;
+      document.getElementById("alerts-prev-btn").disabled = alertsState.page <= 1;
+      document.getElementById("alerts-next-btn").disabled = alertsState.page >= alertsState.totalPages;
+      document.getElementById("alerts-clear-all-btn").disabled = alertsState.totalCount === 0;
+    }
+
+    document.getElementById("alerts-page-size-select").addEventListener("change", (e) => {
+      alertsState.pageSize = parseInt(e.target.value, 10) || 10;
+      alertsState.page = 1;
+      loadAlerts();
+    });
+
+    document.getElementById("alerts-prev-btn").addEventListener("click", () => {
+      if (alertsState.page > 1) {
+        alertsState.page -= 1;
+        loadAlerts();
+      }
+    });
+
+    document.getElementById("alerts-next-btn").addEventListener("click", () => {
+      if (alertsState.page < alertsState.totalPages) {
+        alertsState.page += 1;
+        loadAlerts();
+      }
+    });
+
+    document.getElementById("alerts-clear-all-btn").addEventListener("click", () => {
+      openAlertsConfirmModal(
+        "Clear All Alerts",
+        "Are you sure you want to permanently delete all alerts?",
+        async () => {
+          const res = await fetch("/api/alerts", { method: "DELETE" });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            showAlertsError(err.error || "Failed to clear alerts");
+            return;
+          }
+          alertsState.page = 1;
+          await loadAlerts();
+        }
+      );
+    });
 
     // 2. Refresh Engine (Applies globally to whichever tab is active)
     async function refreshActiveTab() {

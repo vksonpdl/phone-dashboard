@@ -1333,7 +1333,7 @@
     document.documentElement.dataset.theme = resolved;
     if (themeToggleBtn) {
       const isLight = resolved === "light";
-      themeToggleBtn.textContent = isLight ? "Dark Mode" : "Light Mode";
+      themeToggleBtn.textContent = isLight ? "☀️ Light" : "🌙 Dark";
       themeToggleBtn.setAttribute("aria-pressed", String(isLight));
     }
   }
@@ -1341,7 +1341,7 @@
   function initTheme() {
     let saved = "dark";
     try {
-      saved = localStorage.getItem("financeStatusTheme") || "dark";
+      saved = localStorage.getItem("motohub-theme") || localStorage.getItem("financeStatusTheme") || "dark";
     } catch (_) {
       saved = "dark";
     }
@@ -1353,6 +1353,7 @@
       const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
       applyTheme(next);
       try {
+        localStorage.setItem("motohub-theme", next);
         localStorage.setItem("financeStatusTheme", next);
       } catch (_) {
         // Ignore storage restrictions
