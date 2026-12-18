@@ -4,6 +4,7 @@ import threading
 import subprocess
 from flask import Blueprint, jsonify
 from modules.system_info import get_battery, get_storage, get_ram, get_device
+from modules.db_backup import cleanup_backup_dir, create_database_backup_zip
 
 bp = Blueprint("telegram_bot", __name__, url_prefix="/api/telegram")
 
@@ -50,6 +51,7 @@ def main_menu_keyboard():
         types.KeyboardButton("Get Torrents Status"),
         types.KeyboardButton("Delete Torrent"),
         types.KeyboardButton("Get Device Info"),
+        types.KeyboardButton("DB Backup"),
     )
     return markup
 
@@ -172,6 +174,9 @@ def start_magnet_download(message):
     if text in ("Delete Torrent", "/delete"):
         prompt_delete_torrent(message)
         return
+    if text in ("DB Backup", "/dbbackup"):
+        handle_db_backup(message)
+        return
 
     matches = MAGNET_REGEX.findall(text)
     if not matches:
@@ -232,6 +237,9 @@ def delete_torrent(message):
     if text in ("Delete Torrent", "/delete"):
         prompt_delete_torrent(message)
         return
+    if text in ("DB Backup", "/dbbackup"):
+        handle_db_backup(message)
+        return
     if not re.fullmatch(r"[1-9]\d*", text):
         msg = bot.send_message(
             message.chat.id,
@@ -276,6 +284,7 @@ def handle_start(message):
         types.BotCommand("status", "Get current torrents status"),
         types.BotCommand("delete", "Remove a torrent and its downloaded files"),
         types.BotCommand("deviceinfo", "Get battery, storage, and RAM device info"),
+        types.BotCommand("dbbackup", "Create and download PostgreSQL database backup"),
     ])
 
     bot.send_message(
@@ -319,6 +328,32 @@ def handle_device_info(message):
     )
 
 
+def handle_db_backup(message):
+    if not is_authorized(message):
+        return
+    bot.send_message(message.chat.id, "🗄️ Generating PostgreSQL database backup...")
+    temp_dir = None
+    try:
+        backup = create_database_backup_zip()
+        temp_dir = backup["temp_dir"]
+        with open(backup["zip_path"], "rb") as doc:
+            bot.send_document(
+                message.chat.id,
+                doc,
+                caption=f"✅ PostgreSQL backup `{backup['zip_name']}`",
+                parse_mode="Markdown",
+                reply_markup=main_menu_keyboard(),
+            )
+    except Exception as exc:
+        bot.send_message(
+            message.chat.id,
+            f"❌ DB Backup failed:\n{exc}",
+            reply_markup=main_menu_keyboard(),
+        )
+    finally:
+        cleanup_backup_dir(temp_dir)
+
+
 def handle_delete_prompt(message):
     prompt_delete_torrent(message)
 
@@ -338,6 +373,8 @@ def _register_handlers():
     bot.message_handler(func=lambda m: m.text == "Get Device Info")(handle_device_info)
     bot.message_handler(commands=["delete"])(handle_delete_prompt)
     bot.message_handler(func=lambda m: m.text == "Delete Torrent")(handle_delete_prompt)
+    bot.message_handler(commands=["dbbackup"])(handle_db_backup)
+    bot.message_handler(func=lambda m: m.text == "DB Backup")(handle_db_backup)
     bot.message_handler(func=lambda m: bool(m.text and MAGNET_REGEX.search(m.text)))(handle_direct_magnet)
 
 

@@ -7,7 +7,7 @@ A lightweight, modular web dashboard for monitoring and controlling an Android p
 - **System & Device Info**: RAM, storage volumes (including external SD cards), battery health/temperature/voltage, OS/kernel details, uptime, and dual-stack IPv4/IPv6 addresses.
 - **Wi-Fi & Connected Devices**: Active Wi-Fi SSID, signal strength (RSSI), link speed, frequency band, gateway, connection duration, and nearby ARP/neighbor devices.
 - **Torrent Management**: View active Transmission downloads, list completed files, and download completed files directly from the phone.
-- **Telegram Bot Control**: Start magnet downloads, check torrent status, delete torrents, and query device info remotely from Telegram.
+- **Telegram Bot Control**: Start magnet downloads, check torrent status, delete torrents, query device info, and download full PostgreSQL DB backups (`DB Backup`) remotely from Telegram.
 - **Monthly Financial Status Tracker**: Record (atomic batch), retrieve/filter, update, and delete monthly financial status snapshots backed by PostgreSQL, with a dedicated SPA UI at `/finance-status`.
 
 ## Request Sequence Flow
@@ -37,6 +37,7 @@ sequenceDiagram
 - **Python Packages**: `flask`, `pyTelegramBotAPI` (`telebot`), and `psycopg[binary]` (for the PostgreSQL-backed Financial Status API)
 - **Optional External Tools** (on target Android/Termux device):
   - `transmission-remote` (for torrent listing, file downloads, and Telegram torrent commands)
+  - `pg_dump` (PostgreSQL client utility, for the Telegram **DB Backup** action)
   - Android/Linux utilities (`getprop`, `dumpsys`, `ip`, `/proc`, `/sys/class/power_supply/battery`)
 
 ## Quickstart

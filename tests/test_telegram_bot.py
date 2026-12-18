@@ -114,6 +114,49 @@ class TestTelegramBotToggle(unittest.TestCase):
         self.assertNotIn("http://N/A:8080", msg)
         self.assertIn("Unavailable (no active IPv4 address)", msg)
 
+    def test_handle_db_backup_sends_document_and_cleans_up(self):
+        import tempfile
+        mod = self._import_fresh_module({"TELGRAM_BOT_ENABLE": "false"})
+        mod.ALLOWED_USER_ID = 12345
+        mod.bot = MagicMock()
+        mod.types = MagicMock()
+
+        tmp_dir = tempfile.mkdtemp(prefix="test_tg_bak_")
+        zip_path = os.path.join(tmp_dir, "2026-12-18-10-42-05.zip")
+        with open(zip_path, "wb") as fh:
+            fh.write(b"PK\x05\x06" + b"\x00" * 18)
+
+        msg = MagicMock()
+        msg.from_user.id = 12345
+        msg.chat.id = 999
+
+        with patch.object(
+            mod,
+            "create_database_backup_zip",
+            return_value={"temp_dir": tmp_dir, "zip_path": zip_path, "zip_name": "2026-12-18-10-42-05.zip"},
+        ):
+            mod.handle_db_backup(msg)
+
+        mod.bot.send_document.assert_called_once()
+        self.assertFalse(os.path.exists(tmp_dir))
+
+    def test_handle_db_backup_reports_error_gracefully(self):
+        mod = self._import_fresh_module({"TELGRAM_BOT_ENABLE": "false"})
+        mod.ALLOWED_USER_ID = 12345
+        mod.bot = MagicMock()
+        mod.types = MagicMock()
+
+        msg = MagicMock()
+        msg.from_user.id = 12345
+        msg.chat.id = 999
+
+        with patch.object(mod, "create_database_backup_zip", side_effect=RuntimeError("pg_dump missing")):
+            mod.handle_db_backup(msg)
+
+        mod.bot.send_document.assert_not_called()
+        sent_texts = [call.args[1] for call in mod.bot.send_message.call_args_list]
+        self.assertTrue(any("DB Backup failed" in t and "pg_dump missing" in t for t in sent_texts))
+
 
 if __name__ == "__main__":
     unittest.main()

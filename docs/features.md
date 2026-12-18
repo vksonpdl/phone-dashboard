@@ -68,6 +68,7 @@ Runs a background Telegram polling thread (started automatically when `app.py` i
   - `/status` or **Get Torrents Status**: Formats active/queued torrents from `TRANSMISSION_REMOTE -l`.
   - `/delete` or **Delete Torrent**: Prompts for a numeric torrent ID and runs `TRANSMISSION_REMOTE -t <id> --remove-and-delete`.
   - `/deviceinfo` or **Get Device Info**: Sends a formatted summary of device IP, model, Android/kernel version, uptime, battery, storage, RAM, and clickable **Dashboard URLs** (`Device Monitor` at `http://<CurrentIP>:8080` and `Finance Status Tracker` at `http://<CurrentIP>:8080/finance-status`).
+  - `/dbbackup` or **DB Backup**: Generates a full PostgreSQL plain-SQL dump (`pg_dump`), packages it with `backup_summary.txt` (timestamp, database/schema, PostgreSQL version, per-table record counts, dump format) and `restore_guide.txt` (including `\restrict` troubleshooting for older `psql` clients) into `YYYY-MM-DD-HH-MM-SS.zip`, validates Telegram's 50 MB limit, sends it as a document attachment, reports errors gracefully, and cleans up temporary files.
 - **Web Status Endpoint**: Exposes `/api/telegram/status` returning `{"running": true/false}`.
 
 ### Fallbacks & Startup Behavior
