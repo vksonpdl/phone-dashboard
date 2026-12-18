@@ -46,7 +46,10 @@ Phone Dashboard serves a static frontend and RESTful JSON APIs on port `8080` (`
 | `GET` | `/api/v1/financial-status/<int:record_id>` | Retrieves a single snapshot by ID (`200`, `404`, `503`). | `modules/financial_status.py` |
 | `PUT` | `/api/v1/financial-status/<int:record_id>` | Updates a snapshot, preserving `createdDateTime` and refreshing `lastUpdatedTime` (`200`, `400`, `404`, `409`, `503`). | `modules/financial_status.py` |
 | `DELETE` | `/api/v1/financial-status/<int:record_id>` | Deletes a snapshot by ID (`200`, `404`, `503`). | `modules/financial_status.py` |
-| `GET` | `/api/v1/financial-status/lookups` | Returns seeded `typeOfFund` (5) and `assetClassType` (12) lookup lists (`200`, `503`). | `modules/financial_status.py` |
+| `GET` | `/api/v1/financial-status/lookups` | Returns seeded `typeOfFund` (6) and active `assetClassType` lookup lists (`200`, `503`). | `modules/financial_status.py` |
+| `GET` | `/api/v1/financial-status/mappings` | Returns allowed `typeOfFund` to `assetClassType` mappings (`?includeInactive=true` includes soft-deleted asset classes) (`200`, `503`). | `modules/financial_status.py` |
+| `POST` | `/api/v1/financial-status/mappings` | Creates a new `assetClassType` mapped to one or more `typeOfFund` entries (`201`, `400`, `409`, `503`). | `modules/financial_status.py` |
+| `PATCH` | `/api/v1/financial-status/asset-classes/<int:asset_id>/status` | Soft deletes (`isActive: false`) or re-activates (`isActive: true`) an `assetClassType` (`200`, `400`, `404`, `503`). | `modules/financial_status.py` |
 
 ---
 

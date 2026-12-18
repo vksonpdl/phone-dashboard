@@ -36,6 +36,25 @@ ASSET_CLASS_TYPE_SEEDS = (
     "Credit Card",
 )
 
+FUND_ASSET_MAPPING_SEEDS = (
+    ("Savings", "Kunhimangalam Service Bank"),
+    ("Savings", "Madai Service Bank"),
+    ("Savings", "HDFC"),
+    ("Savings", "SBI"),
+    ("Emergency Fund", "Mutual Fund"),
+    ("Emergency Fund", "Kunhimangalam Service Bank"),
+    ("Emergency Fund", "HDFC"),
+    ("Kuri", "Kuri"),
+    ("Investment", "Mutual Fund"),
+    ("Investment", "Stock"),
+    ("Investment", "SVG"),
+    ("Investment", "Physical Gold"),
+    ("Retirement Fund", "Mutual Fund"),
+    ("Retirement Fund", "NPS"),
+    ("Retirement Fund", "Provident Fund"),
+    ("Debt", "Credit Card"),
+)
+
 YEAR_MONTH_PATTERN = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 INT64_MIN = -(2**63)
 INT64_MAX = 2**63 - 1
@@ -118,7 +137,22 @@ def _ensure_schema(conn):
                 """
                 CREATE TABLE IF NOT EXISTS asset_class_type (
                     id BIGSERIAL PRIMARY KEY,
-                    name VARCHAR(100) NOT NULL UNIQUE
+                    name VARCHAR(100) NOT NULL UNIQUE,
+                    is_active BOOLEAN NOT NULL DEFAULT TRUE
+                )
+                """
+            )
+            cur.execute(
+                "ALTER TABLE asset_class_type ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE"
+            )
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS fund_asset_mapping (
+                    id BIGSERIAL PRIMARY KEY,
+                    type_of_fund_id BIGINT NOT NULL REFERENCES type_of_fund(id),
+                    asset_class_type_id BIGINT NOT NULL REFERENCES asset_class_type(id),
+                    CONSTRAINT uq_fund_asset_mapping
+                        UNIQUE (type_of_fund_id, asset_class_type_id)
                 )
                 """
             )
@@ -146,6 +180,17 @@ def _ensure_schema(conn):
                 cur.execute(
                     "INSERT INTO asset_class_type (name) VALUES (%s) ON CONFLICT (name) DO NOTHING",
                     (name,),
+                )
+            for fund_name, asset_name in FUND_ASSET_MAPPING_SEEDS:
+                cur.execute(
+                    """
+                    INSERT INTO fund_asset_mapping (type_of_fund_id, asset_class_type_id)
+                    SELECT tof.id, act.id
+                    FROM type_of_fund tof, asset_class_type act
+                    WHERE tof.name = %s AND act.name = %s
+                    ON CONFLICT (type_of_fund_id, asset_class_type_id) DO NOTHING
+                    """,
+                    (fund_name, asset_name),
                 )
         conn.commit()
         _schema_initialized = True
@@ -212,6 +257,22 @@ def _fetch_lookup_maps(cur):
     return fund_map, asset_map
 
 
+def _fetch_mapping_validation_data(cur):
+    cur.execute("SELECT name FROM asset_class_type WHERE is_active = TRUE")
+    active_assets = {row[0] for row in cur.fetchall()}
+
+    cur.execute(
+        """
+        SELECT tof.name, act.name
+        FROM fund_asset_mapping fam
+        JOIN type_of_fund tof ON tof.id = fam.type_of_fund_id
+        JOIN asset_class_type act ON act.id = fam.asset_class_type_id
+        """
+    )
+    allowed_pairs = {(row[0], row[1]) for row in cur.fetchall()}
+    return active_assets, allowed_pairs
+
+
 def _resolve_lookup_ids(item, fund_map, asset_map):
     fund_id = fund_map.get(item["typeOfFund"])
     if fund_id is None:
@@ -274,10 +335,20 @@ def create_financial_status_batch():
             with conn.transaction():
                 with conn.cursor() as cur:
                     fund_map, asset_map = _fetch_lookup_maps(cur)
-                    resolved = [
-                        (item, *_resolve_lookup_ids(item, fund_map, asset_map))
-                        for item in validated_items
-                    ]
+                    active_assets, allowed_pairs = _fetch_mapping_validation_data(cur)
+                    resolved = []
+                    for item in validated_items:
+                        fund_id, asset_id = _resolve_lookup_ids(item, fund_map, asset_map)
+                        if item["assetClassType"] not in active_assets:
+                            raise ValidationError(
+                                f"Asset class '{item['assetClassType']}' is inactive and cannot be added"
+                            )
+                        if (item["typeOfFund"], item["assetClassType"]) not in allowed_pairs:
+                            raise ValidationError(
+                                f"Invalid mapping: {item['typeOfFund']} / {item['assetClassType']} "
+                                "is not an allowed combination"
+                            )
+                        resolved.append((item, fund_id, asset_id))
 
                     created = []
                     for item, fund_id, asset_id in resolved:
@@ -472,9 +543,151 @@ def get_financial_lookups():
             with conn.cursor() as cur:
                 cur.execute("SELECT name FROM type_of_fund ORDER BY id ASC")
                 fund_types = [row[0] for row in cur.fetchall()]
-                cur.execute("SELECT name FROM asset_class_type ORDER BY id ASC")
+                cur.execute("SELECT name FROM asset_class_type WHERE is_active = TRUE ORDER BY id ASC")
                 asset_classes = [row[0] for row in cur.fetchall()]
             return jsonify({"typeOfFund": fund_types, "assetClassType": asset_classes}), 200
+        finally:
+            conn.close()
+    except Exception as exc:
+        return _error_response(exc)
+
+
+@bp.get("/mappings")
+def get_fund_asset_mappings():
+    include_inactive = request.args.get("includeInactive", "").lower() in ("1", "true", "yes")
+    try:
+        conn = _get_ready_connection()
+        try:
+            where_sql = "" if include_inactive else "WHERE act.is_active = TRUE"
+            with conn.cursor() as cur:
+                cur.execute(
+                    f"""
+                    SELECT fam.id, tof.name, act.name, act.id, act.is_active
+                    FROM fund_asset_mapping fam
+                    JOIN type_of_fund tof ON tof.id = fam.type_of_fund_id
+                    JOIN asset_class_type act ON act.id = fam.asset_class_type_id
+                    {where_sql}
+                    ORDER BY tof.id ASC, act.id ASC
+                    """
+                )
+                mappings = [
+                    {
+                        "id": row[0],
+                        "typeOfFund": row[1],
+                        "assetClassType": row[2],
+                        "assetClassId": row[3],
+                        "isActive": bool(row[4]),
+                    }
+                    for row in cur.fetchall()
+                ]
+            return jsonify({"mappings": mappings}), 200
+        finally:
+            conn.close()
+    except Exception as exc:
+        return _error_response(exc)
+
+
+@bp.post("/mappings")
+def create_asset_class_mappings():
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({"error": "Request body must be a JSON object"}), 400
+
+    try:
+        asset_name = _validate_lookup_name(payload.get("assetClassType"), "assetClassType")
+        raw_funds = payload.get("typeOfFunds")
+        if not isinstance(raw_funds, list) or len(raw_funds) == 0:
+            raise ValidationError("typeOfFunds must be a non-empty list of Type of Fund names")
+
+        fund_names = []
+        for f in raw_funds:
+            cleaned = _validate_lookup_name(f, "typeOfFunds item")
+            if cleaned not in fund_names:
+                fund_names.append(cleaned)
+
+        conn = _get_ready_connection()
+        try:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute("SELECT id, name FROM type_of_fund")
+                    fund_map = {name: row_id for row_id, name in cur.fetchall()}
+                    fund_ids = []
+                    for fname in fund_names:
+                        fid = fund_map.get(fname)
+                        if fid is None:
+                            raise ValidationError(f"Unknown typeOfFund: {fname}")
+                        fund_ids.append((fname, fid))
+
+                    try:
+                        cur.execute(
+                            "INSERT INTO asset_class_type (name, is_active) VALUES (%s, TRUE) RETURNING id",
+                            (asset_name,),
+                        )
+                    except Exception as exc:
+                        if _is_unique_violation(exc):
+                            raise ConflictError(f"Asset class '{asset_name}' already exists") from exc
+                        raise
+                    asset_id = cur.fetchone()[0]
+
+                    created = []
+                    for fname, fid in fund_ids:
+                        cur.execute(
+                            """
+                            INSERT INTO fund_asset_mapping (type_of_fund_id, asset_class_type_id)
+                            VALUES (%s, %s)
+                            RETURNING id
+                            """,
+                            (fid, asset_id),
+                        )
+                        map_id = cur.fetchone()[0]
+                        created.append(
+                            {
+                                "id": map_id,
+                                "typeOfFund": fname,
+                                "assetClassType": asset_name,
+                                "assetClassId": asset_id,
+                                "isActive": True,
+                            }
+                        )
+            return jsonify(
+                {
+                    "assetClassId": asset_id,
+                    "assetClassType": asset_name,
+                    "isActive": True,
+                    "mappings": created,
+                }
+            ), 201
+        finally:
+            conn.close()
+    except Exception as exc:
+        return _error_response(exc)
+
+
+@bp.patch("/asset-classes/<int:asset_id>/status")
+def update_asset_class_status(asset_id):
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict) or not isinstance(payload.get("isActive"), bool):
+        return jsonify({"error": "Request body must contain boolean field 'isActive'"}), 400
+
+    is_active = payload["isActive"]
+    try:
+        conn = _get_ready_connection()
+        try:
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE asset_class_type
+                        SET is_active = %s
+                        WHERE id = %s
+                        RETURNING id, name, is_active
+                        """,
+                        (is_active, asset_id),
+                    )
+                    row = cur.fetchone()
+                    if row is None:
+                        raise NotFoundError(f"Asset class {asset_id} not found")
+            return jsonify({"id": row[0], "name": row[1], "isActive": bool(row[2])}), 200
         finally:
             conn.close()
     except Exception as exc:

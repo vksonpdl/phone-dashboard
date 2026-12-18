@@ -10,6 +10,9 @@
     },
     lookups: { typeOfFund: [], assetClassType: [] },
     lookupsLoaded: false,
+    activeMappings: [],
+    allMappings: [],
+    mappingsLoaded: false,
     updaterPeriod: null,
     updaterRecords: [],
     editingRecordId: null,
@@ -30,6 +33,7 @@
     return FUND_COLORS[name] || FALLBACK_COLORS[idx % FALLBACK_COLORS.length];
   }
 
+  const themeToggleBtn = document.getElementById("theme-toggle-btn");
   const tabButtons = document.querySelectorAll(".tab-btn");
   const tabPanels = document.querySelectorAll(".tab-panel");
   const monthSelect = document.getElementById("month-select");
@@ -53,11 +57,20 @@
   const addStatusBanner = document.getElementById("add-status-banner");
   const updaterPeriodSelect = document.getElementById("updater-period-select");
   const updaterRefreshBtn = document.getElementById("updater-refresh-btn");
+  const updaterAllowedMappings = document.getElementById("updater-allowed-mappings");
+  const updaterAddEmptyMsg = document.getElementById("updater-add-empty-msg");
   const updaterAddForm = document.getElementById("updater-add-form");
   const updaterAddFund = document.getElementById("updater-add-fund");
   const updaterAddAsset = document.getElementById("updater-add-asset");
   const updaterAddStatus = document.getElementById("updater-add-status");
+  const updaterAddSubmit = document.getElementById("updater-add-submit");
   const updaterRecordsBody = document.getElementById("updater-records-body");
+  const configRefreshBtn = document.getElementById("config-refresh-btn");
+  const configStatusBanner = document.getElementById("config-status-banner");
+  const configAddForm = document.getElementById("config-add-form");
+  const configAssetName = document.getElementById("config-asset-name");
+  const configFundCheckboxes = document.getElementById("config-fund-checkboxes");
+  const configMappingsBody = document.getElementById("config-mappings-body");
   const confirmModal = document.getElementById("updater-confirm-modal");
   const confirmTitleEl = document.getElementById("updater-confirm-title");
   const confirmMessageEl = document.getElementById("updater-confirm-message");
@@ -139,8 +152,21 @@
       if (!state.lookupsLoaded) {
         loadLookups();
       }
+      if (!state.mappingsLoaded) {
+        loadMappings();
+      } else {
+        renderAllowedMappingsSection();
+        syncUpdaterAddDropdowns();
+      }
       populateUpdaterPeriods();
       loadUpdaterRecords();
+    } else if (targetTab === "config") {
+      if (!state.lookupsLoaded) {
+        loadLookups();
+      } else {
+        renderConfigFundCheckboxes();
+      }
+      loadConfigMappings();
     }
   }
 
@@ -289,8 +315,8 @@
     container.innerHTML = `
       <svg viewBox="0 0 200 200" style="max-width:220px;margin:0 auto">
         ${svgShapes}
-        <text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="#8b949e" font-size="10">Allocated</text>
-        <text x="${cx}" y="${cy + 12}" text-anchor="middle" fill="#e6e8ec" font-size="12" font-weight="600">${fmtCurrency(totalPos)}</text>
+        <text x="${cx}" y="${cy - 4}" text-anchor="middle" fill="var(--chart-axis)" font-size="10">Allocated</text>
+        <text x="${cx}" y="${cy + 12}" text-anchor="middle" fill="var(--chart-label)" font-size="12" font-weight="600">${fmtCurrency(totalPos)}</text>
       </svg>
       <div class="chart-legend">${legendHtml}</div>
     `;
@@ -429,8 +455,8 @@
     for (let t = 0; t <= 4; t++) {
       const val = minVal + ((maxVal - minVal) * t) / 4;
       const y = yAt(val);
-      gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#252a34" stroke-width="1" />`;
-      gridSvg += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" fill="#8b949e" font-size="9">${fmtCurrency(Math.round(val))}</text>`;
+      gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1" />`;
+      gridSvg += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" fill="var(--chart-axis)" font-size="9">${fmtCurrency(Math.round(val))}</text>`;
     }
 
     if (minVal < 0 && maxVal > 0) {
@@ -442,7 +468,7 @@
     let xLabels = "";
     axis.forEach((m, i) => {
       if (i % step === 0 || i === axis.length - 1) {
-        xLabels += `<text x="${xAt(i).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#8b949e" font-size="9">${m}</text>`;
+        xLabels += `<text x="${xAt(i).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="var(--chart-axis)" font-size="9">${m}</text>`;
       }
     });
 
@@ -751,15 +777,115 @@
       };
       state.lookupsLoaded = true;
       setBanner(addStatusBanner, "", "");
-      updaterAddFund.innerHTML = buildOptions(state.lookups.typeOfFund, updaterAddFund.value);
-      updaterAddAsset.innerHTML = buildOptions(
-        state.lookups.assetClassType,
-        updaterAddAsset.value
-      );
+      renderConfigFundCheckboxes();
+      syncUpdaterAddDropdowns();
     } catch (err) {
       setBanner(addStatusBanner, "error", `Unable to load lookup dropdowns: ${err.message}`);
     }
   }
+
+  async function loadMappings() {
+    try {
+      const res = await fetch("/api/v1/financial-status/mappings");
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      state.activeMappings = Array.isArray(data.mappings) ? data.mappings : [];
+      state.mappingsLoaded = true;
+      renderAllowedMappingsSection();
+      syncUpdaterAddDropdowns();
+    } catch (err) {
+      setBanner(addStatusBanner, "error", `Unable to load allowed mappings: ${err.message}`);
+    }
+  }
+
+  function renderAllowedMappingsSection() {
+    updaterAllowedMappings.innerHTML = "";
+    if (!state.activeMappings || state.activeMappings.length === 0) {
+      updaterAllowedMappings.innerHTML = `<tr><td colspan="2" class="empty-row">No active Type of Fund to Asset Class / Type mappings configured.</td></tr>`;
+      return;
+    }
+
+    const grouped = new Map();
+    state.activeMappings.forEach((m) => {
+      if (!grouped.has(m.typeOfFund)) grouped.set(m.typeOfFund, []);
+      grouped.get(m.typeOfFund).push(m.assetClassType);
+    });
+
+    grouped.forEach((assets, fund) => {
+      const tr = document.createElement("tr");
+
+      const tdFund = document.createElement("td");
+      tdFund.textContent = fund;
+
+      const tdAssets = document.createElement("td");
+      const chips = document.createElement("div");
+      chips.className = "mapping-chips";
+      assets.forEach((asset) => {
+        const chip = document.createElement("span");
+        chip.className = "mapping-chip";
+        chip.textContent = asset;
+        chips.appendChild(chip);
+      });
+      tdAssets.appendChild(chips);
+
+      tr.append(tdFund, tdAssets);
+      updaterAllowedMappings.appendChild(tr);
+    });
+  }
+
+  function syncUpdaterAddDropdowns() {
+    const existingKeys = new Set(
+      state.updaterRecords.map((r) => `${r.typeOfFund}|${r.assetClassType}`)
+    );
+    const available = state.activeMappings.filter(
+      (m) => !existingKeys.has(`${m.typeOfFund}|${m.assetClassType}`)
+    );
+
+    if (available.length === 0) {
+      updaterAddFund.innerHTML = `<option value="">None available</option>`;
+      updaterAddAsset.innerHTML = `<option value="">None available</option>`;
+      updaterAddFund.disabled = true;
+      updaterAddAsset.disabled = true;
+      updaterAddStatus.disabled = true;
+      updaterAddSubmit.disabled = true;
+      updaterAddForm.classList.add("disabled");
+      if (state.mappingsLoaded) {
+        const msg =
+          state.activeMappings.length === 0
+            ? "No active Type of Fund and Asset Class / Type mappings are configured. Use Config Mapping to add or activate one."
+            : `All allowed Type of Fund and Asset Class / Type combinations are already recorded for ${state.updaterPeriod || currentYearMonth()}.`;
+        setBanner(updaterAddEmptyMsg, "info", msg);
+      }
+      return;
+    }
+
+    updaterAddFund.disabled = false;
+    updaterAddAsset.disabled = false;
+    updaterAddStatus.disabled = false;
+    updaterAddSubmit.disabled = false;
+    updaterAddForm.classList.remove("disabled");
+    setBanner(updaterAddEmptyMsg, "", "");
+
+    const availableFunds = [...new Set(available.map((m) => m.typeOfFund))];
+    const selectedFund = availableFunds.includes(updaterAddFund.value)
+      ? updaterAddFund.value
+      : availableFunds[0];
+    updaterAddFund.innerHTML = buildOptions(availableFunds, selectedFund);
+
+    const availableAssets = available
+      .filter((m) => m.typeOfFund === selectedFund)
+      .map((m) => m.assetClassType);
+    const selectedAsset = availableAssets.includes(updaterAddAsset.value)
+      ? updaterAddAsset.value
+      : availableAssets[0];
+    updaterAddAsset.innerHTML = buildOptions(availableAssets, selectedAsset);
+  }
+
+  updaterAddFund.addEventListener("change", () => {
+    syncUpdaterAddDropdowns();
+  });
 
   function buildOptions(list, selectedValue) {
     return list
@@ -791,6 +917,7 @@
       state.updaterRecords = Array.isArray(data.items) ? data.items : [];
       state.editingRecordId = null;
       renderUpdaterRecords();
+      syncUpdaterAddDropdowns();
     } catch (err) {
       setBanner(addStatusBanner, "error", `Unable to load records for ${period}: ${err.message}`);
     }
@@ -1023,6 +1150,211 @@
     }
   });
 
+  function renderConfigFundCheckboxes() {
+    if (!configFundCheckboxes) return;
+    configFundCheckboxes.innerHTML = "";
+    state.lookups.typeOfFund.forEach((fund) => {
+      const label = document.createElement("label");
+      label.className = "checkbox-item";
+
+      const cb = document.createElement("input");
+      cb.type = "checkbox";
+      cb.value = fund;
+
+      const span = document.createElement("span");
+      span.textContent = fund;
+
+      label.append(cb, span);
+      configFundCheckboxes.appendChild(label);
+    });
+  }
+
+  async function loadConfigMappings() {
+    try {
+      const res = await fetch("/api/v1/financial-status/mappings?includeInactive=true");
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      state.allMappings = Array.isArray(data.mappings) ? data.mappings : [];
+      renderConfigMappingsTable();
+    } catch (err) {
+      setBanner(configStatusBanner, "error", `Unable to load mappings: ${err.message}`);
+    }
+  }
+
+  function renderConfigMappingsTable() {
+    configMappingsBody.innerHTML = "";
+    if (state.allMappings.length === 0) {
+      configMappingsBody.innerHTML = `<tr><td colspan="4" class="empty-row">No mappings configured.</td></tr>`;
+      return;
+    }
+
+    const grouped = new Map();
+    state.allMappings.forEach((m) => {
+      if (!grouped.has(m.assetClassId)) {
+        grouped.set(m.assetClassId, {
+          assetClassId: m.assetClassId,
+          assetClassType: m.assetClassType,
+          isActive: m.isActive,
+          funds: [],
+        });
+      }
+      grouped.get(m.assetClassId).funds.push(m.typeOfFund);
+    });
+
+    grouped.forEach((asset) => {
+      const tr = document.createElement("tr");
+
+      const tdName = document.createElement("td");
+      tdName.textContent = asset.assetClassType;
+
+      const tdFunds = document.createElement("td");
+      const chips = document.createElement("div");
+      chips.className = "mapping-chips";
+      asset.funds.forEach((fund) => {
+        const chip = document.createElement("span");
+        chip.className = "mapping-chip";
+        chip.textContent = fund;
+        chips.appendChild(chip);
+      });
+      tdFunds.appendChild(chips);
+
+      const tdStatus = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = `status-badge ${asset.isActive ? "active" : "inactive"}`;
+      badge.textContent = asset.isActive ? "Active" : "Inactive";
+      tdStatus.appendChild(badge);
+
+      const tdActions = document.createElement("td");
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = asset.isActive ? "btn btn-danger" : "btn btn-primary";
+      btn.textContent = asset.isActive ? "Soft Delete" : "Re-activate";
+      btn.addEventListener("click", () => handleToggleAssetStatus(asset));
+      tdActions.appendChild(btn);
+
+      tr.append(tdName, tdFunds, tdStatus, tdActions);
+      configMappingsBody.appendChild(tr);
+    });
+  }
+
+  async function handleToggleAssetStatus(asset) {
+    const nextActive = !asset.isActive;
+    const actionLabel = nextActive ? "Re-activate" : "Soft Delete";
+    setBanner(configStatusBanner, "info", `${actionLabel} in progress...`);
+    try {
+      const res = await fetch(`/api/v1/financial-status/asset-classes/${asset.assetClassId}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isActive: nextActive }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner(
+          configStatusBanner,
+          "error",
+          `API Error (HTTP ${res.status}): ${data.error || "Update failed"}`
+        );
+        return;
+      }
+      setBanner(
+        configStatusBanner,
+        "success",
+        `${asset.assetClassType} is now ${nextActive ? "Active" : "Inactive"}.`
+      );
+      await Promise.all([loadConfigMappings(), loadMappings(), loadLookups()]);
+    } catch (err) {
+      setBanner(configStatusBanner, "error", `Network error: ${err.message}`);
+    }
+  }
+
+  configRefreshBtn.addEventListener("click", loadConfigMappings);
+
+  configAddForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const assetClassType = configAssetName.value.trim();
+    const typeOfFunds = [...configFundCheckboxes.querySelectorAll("input[type='checkbox']:checked")].map(
+      (cb) => cb.value
+    );
+
+    if (!assetClassType) {
+      setBanner(configStatusBanner, "error", "Please enter an Asset Class / Type name.");
+      return;
+    }
+    if (typeOfFunds.length === 0) {
+      setBanner(configStatusBanner, "error", "Please select at least one Type of Fund.");
+      return;
+    }
+
+    setBanner(configStatusBanner, "info", "Adding Asset Class / Type mapping...");
+    try {
+      const res = await fetch("/api/v1/financial-status/mappings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assetClassType, typeOfFunds }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBanner(
+          configStatusBanner,
+          "error",
+          `API Error (HTTP ${res.status}): ${data.error || "Creation failed"}`
+        );
+        return;
+      }
+      setBanner(
+        configStatusBanner,
+        "success",
+        `Added '${assetClassType}' mapped to ${typeOfFunds.join(", ")}.`
+      );
+      configAssetName.value = "";
+      configFundCheckboxes.querySelectorAll("input[type='checkbox']").forEach((cb) => {
+        cb.checked = false;
+      });
+      await Promise.all([loadConfigMappings(), loadMappings(), loadLookups()]);
+    } catch (err) {
+      setBanner(configStatusBanner, "error", `Network error: ${err.message}`);
+    }
+  });
+
+  function applyTheme(theme) {
+    const resolved = theme === "light" ? "light" : "dark";
+    document.documentElement.dataset.theme = resolved;
+    if (themeToggleBtn) {
+      const isLight = resolved === "light";
+      themeToggleBtn.textContent = isLight ? "Dark Mode" : "Light Mode";
+      themeToggleBtn.setAttribute("aria-pressed", String(isLight));
+    }
+  }
+
+  function initTheme() {
+    let saved = "dark";
+    try {
+      saved = localStorage.getItem("financeStatusTheme") || "dark";
+    } catch (_) {
+      saved = "dark";
+    }
+    applyTheme(saved);
+  }
+
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener("click", () => {
+      const next = document.documentElement.dataset.theme === "light" ? "dark" : "light";
+      applyTheme(next);
+      try {
+        localStorage.setItem("financeStatusTheme", next);
+      } catch (_) {
+        // Ignore storage restrictions
+      }
+    });
+  }
+
+  document.querySelectorAll(".btn-print").forEach((btn) => {
+    btn.addEventListener("click", () => window.print());
+  });
+
   // Initial load
+  initTheme();
   loadSummary();
 })();

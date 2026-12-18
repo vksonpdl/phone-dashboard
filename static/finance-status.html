@@ -12,25 +12,32 @@
       <h1>Finance Status Tracker</h1>
       <p class="subtitle">Monthly net worth summary, fund-type progress, and batch entry</p>
     </div>
+    <button id="theme-toggle-btn" class="btn theme-toggle-btn" type="button" aria-pressed="false">Light Mode</button>
   </header>
 
   <nav class="tabs" role="tablist">
     <button id="tab-btn-summary" class="tab-btn active" type="button" data-tab="summary" role="tab" aria-selected="true">
-      Index / Summary
+      Summary
     </button>
     <button id="tab-btn-add" class="tab-btn" type="button" data-tab="add" role="tab" aria-selected="false">
       Finance Summary Updater
     </button>
+    <button id="tab-btn-config" class="tab-btn" type="button" data-tab="config" role="tab" aria-selected="false">
+      Config Mapping
+    </button>
   </nav>
 
-  <!-- Tab 1: Index / Summary -->
+  <!-- Tab 1: Summary -->
   <section id="tab-summary" class="tab-panel active" role="tabpanel">
     <div class="toolbar">
       <div class="toolbar-group">
         <label for="month-select">Period:</label>
         <select id="month-select"></select>
       </div>
-      <button id="refresh-summary-btn" class="btn" type="button">Refresh</button>
+      <div class="toolbar-actions">
+        <button id="print-summary-btn" class="btn btn-print" type="button">Print</button>
+        <button id="refresh-summary-btn" class="btn" type="button">Refresh</button>
+      </div>
     </div>
 
     <div id="summary-banner" class="banner hidden"></div>
@@ -114,12 +121,29 @@
         <label for="updater-period-select">Period (Year-Month):</label>
         <select id="updater-period-select"></select>
       </div>
-      <button id="updater-refresh-btn" class="btn" type="button">Refresh</button>
+      <div class="toolbar-actions">
+        <button id="print-updater-btn" class="btn btn-print" type="button">Print</button>
+        <button id="updater-refresh-btn" class="btn" type="button">Refresh</button>
+      </div>
     </div>
 
     <div id="add-status-banner" class="banner hidden"></div>
 
+    <h2 class="section-title">Allowed Type of Fund - Asset Class / Type mapping</h2>
+    <div class="table-wrap mapping-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Type of Fund</th>
+            <th>Allowed Asset Class / Type(s)</th>
+          </tr>
+        </thead>
+        <tbody id="updater-allowed-mappings"></tbody>
+      </table>
+    </div>
+
     <h2 class="section-title">Add New Record</h2>
+    <div id="updater-add-empty-msg" class="banner info hidden"></div>
     <form id="updater-add-form" class="card updater-add-card">
       <div class="updater-add-grid">
         <div class="field-group">
@@ -152,6 +176,47 @@
           </tr>
         </thead>
         <tbody id="updater-records-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Tab 3: Config Mapping -->
+  <section id="tab-config" class="tab-panel" role="tabpanel">
+    <div class="toolbar">
+      <h2 class="section-title" style="margin:0">Configure Fund &amp; Asset Class Mappings</h2>
+      <div class="toolbar-actions">
+        <button id="print-config-btn" class="btn btn-print" type="button">Print</button>
+        <button id="config-refresh-btn" class="btn" type="button">Refresh</button>
+      </div>
+    </div>
+
+    <div id="config-status-banner" class="banner hidden"></div>
+
+    <h2 class="section-title">Add Asset Class / Type (One-to-Many)</h2>
+    <form id="config-add-form" class="card updater-add-card">
+      <div class="field-group" style="margin-bottom:12px">
+        <label for="config-asset-name">New Asset Class / Type Name</label>
+        <input id="config-asset-name" type="text" placeholder="e.g. PPF, Sovereign Gold Bond" required />
+      </div>
+      <div class="field-group" style="margin-bottom:12px">
+        <label>Map to Type of Fund (select one or more)</label>
+        <div id="config-fund-checkboxes" class="checkbox-group"></div>
+      </div>
+      <button id="config-add-submit" class="btn btn-primary" type="submit">+ Add Asset Class / Type</button>
+    </form>
+
+    <h2 class="section-title">Configured Mappings</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Asset Class / Type</th>
+            <th>Mapped Type of Fund(s)</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="config-mappings-body"></tbody>
       </table>
     </div>
   </section>
