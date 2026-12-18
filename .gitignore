@@ -15,5 +15,4 @@ Thumbs.db
 /.idea/modules.xml
 /.idea/phone-dashboard.iml
 /.idea/vcs.xml
-/DONOTCHECKIN/financial-status-post-request.json
-/DONOTCHECKIN/Savings.xlsx
+/DONOTCHECKIN/*

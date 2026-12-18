@@ -11,6 +11,7 @@ modules/                 # Standalone Flask Blueprints (one domain per file)
 ├── wifi.py             # /api/wifi
 ├── torrents.py         # /api/torrents
 ├── telegram_bot.py     # /api/telegram + Telegram bot polling thread
+├── db_backup.py        # PostgreSQL pg_dump & ZIP backup helper for Telegram DB Backup
 ├── financial_status.py # /api/v1/financial-status (PostgreSQL-backed)
 └── finance_status_ui.py # /finance-status SPA route
 static/                 # Plain HTML, Vanilla CSS & JS frontends
