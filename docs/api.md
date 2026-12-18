@@ -50,6 +50,10 @@ Phone Dashboard serves a static frontend and RESTful JSON APIs on port `8080` (`
 | `GET` | `/api/v1/financial-status/mappings` | Returns allowed `typeOfFund` to `assetClassType` mappings (`?includeInactive=true` includes soft-deleted asset classes) (`200`, `503`). | `modules/financial_status.py` |
 | `POST` | `/api/v1/financial-status/mappings` | Creates a new `assetClassType` mapped to one or more `typeOfFund` entries (`201`, `400`, `409`, `503`). | `modules/financial_status.py` |
 | `PATCH` | `/api/v1/financial-status/asset-classes/<int:asset_id>/status` | Soft deletes (`isActive: false`) or re-activates (`isActive: true`) an `assetClassType` (`200`, `400`, `404`, `503`). | `modules/financial_status.py` |
+| `GET` | `/api/v1/prompts` | Lists all saved reusable prompts ordered by `updated_at DESC, id DESC` (`200`, `503`). | `modules/prompts.py` |
+| `POST` | `/api/v1/prompts` | Creates a new prompt with unique `title` and multi-line `promptText` (`201`, `400`, `409`, `503`). | `modules/prompts.py` |
+| `PUT` / `PATCH` | `/api/v1/prompts/<int:prompt_id>` | Updates an existing prompt's `title` and/or `promptText` with uniqueness validation (`200`, `400`, `404`, `409`, `503`). | `modules/prompts.py` |
+| `DELETE` | `/api/v1/prompts/<int:prompt_id>` | Deletes a prompt by ID (`200`, `404`, `503`). | `modules/prompts.py` |
 
 ---
 

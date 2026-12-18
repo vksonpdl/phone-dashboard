@@ -25,6 +25,9 @@
     <button id="tab-btn-config" class="tab-btn" type="button" data-tab="config" role="tab" aria-selected="false">
       Config Mapping
     </button>
+    <button id="tab-btn-prompts" class="tab-btn" type="button" data-tab="prompts" role="tab" aria-selected="false">
+      Prompts
+    </button>
   </nav>
 
   <!-- Tab 1: Summary -->
@@ -219,6 +222,35 @@
         <tbody id="config-mappings-body"></tbody>
       </table>
     </div>
+  </section>
+
+  <!-- Tab 4: Prompts -->
+  <section id="tab-prompts" class="tab-panel" role="tabpanel">
+    <div class="toolbar">
+      <h2 class="section-title" style="margin:0">Reusable Prompts</h2>
+      <div class="toolbar-actions">
+        <button id="print-prompts-btn" class="btn btn-print" type="button">Print</button>
+        <button id="prompts-refresh-btn" class="btn" type="button">Refresh</button>
+      </div>
+    </div>
+
+    <div id="prompts-status-banner" class="banner hidden"></div>
+
+    <h2 class="section-title">Add New Prompt</h2>
+    <form id="prompts-add-form" class="card updater-add-card">
+      <div class="field-group" style="margin-bottom:12px">
+        <label for="prompts-add-title">Prompt Title</label>
+        <input id="prompts-add-title" type="text" placeholder="e.g. Groww AI Mutual Fund Prompt" required />
+      </div>
+      <div class="field-group" style="margin-bottom:12px">
+        <label for="prompts-add-text">Prompt Content</label>
+        <textarea id="prompts-add-text" class="prompt-textarea" rows="6" placeholder="Type multi-line prompt with newlines and bullet points..." required></textarea>
+      </div>
+      <button id="prompts-add-submit" class="btn btn-primary" type="submit">+ Add Prompt</button>
+    </form>
+
+    <h2 class="section-title">Saved Prompts</h2>
+    <div id="prompts-list" class="prompts-list"></div>
   </section>
 
   <div id="updater-confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="updater-confirm-title">
