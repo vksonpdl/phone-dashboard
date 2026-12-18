@@ -69,12 +69,13 @@ Runs a background Telegram polling thread (started automatically when `app.py` i
   - `/delete` or **Delete Torrent**: Prompts for a numeric torrent ID and runs `TRANSMISSION_REMOTE -t <id> --remove-and-delete`.
   - `/deviceinfo` or **Get Device Info**: Sends a formatted summary of device IP, model, Android/kernel version, uptime, battery, storage, RAM, and clickable **Dashboard URLs** (`Device Monitor` at `http://<CurrentIP>:8080` and `Finance Status Tracker` at `http://<CurrentIP>:8080/finance-status`).
   - `/dbbackup` or **DB Backup**: Generates a full PostgreSQL plain-SQL dump (`pg_dump`), packages it with `backup_summary.txt` (timestamp, database/schema, PostgreSQL version, per-table record counts, dump format) and `restore_guide.txt` (including `\restrict` troubleshooting for older `psql` clients) into `YYYY-MM-DD-HH-MM-SS.zip`, validates Telegram's 50 MB limit, sends it as a document attachment, reports errors gracefully, and cleans up temporary files.
+- **Torrent Completion Notifications (`modules/torrent_notifier.py`)**: Monitors `transmission-remote -l` in a background daemon thread when Telegram is enabled, baselining pre-existing completed downloads on startup and sending a one-time Telegram message to `ALLOWED_USER_ID` with `"Download Completed"`, the torrent/file name, and human-readable file size when a download finishes (logging any Telegram/Transmission errors gracefully).
 - **Web Status Endpoint**: Exposes `/api/telegram/status` returning `{"running": true/false}`.
 
 ### Fallbacks & Startup Behavior
 
 - Messages from any user ID other than `ALLOWED_USER_ID` are silently ignored.
-- `TELGRAM_BOT_ENABLE` defaults to `true` (so mobile deployments require no extra flag). Setting `TELGRAM_BOT_ENABLE=false` (case-insensitive, or `0`/`no`/`off`) disables the Telegram bot listener and skips requiring `BOT_TOKEN`, `ALLOWED_USER_ID`, `DOWNLOAD_DIR`, and `TRANSMISSION_REMOTE` (ideal when running on a laptop).
+- `TELGRAM_BOT_ENABLE` defaults to `true` (so mobile deployments require no extra flag). Setting `TELGRAM_BOT_ENABLE=false` (case-insensitive, or `0`/`no`/`off`) disables the Telegram bot listener and the torrent completion notification monitor, and skips requiring `BOT_TOKEN`, `ALLOWED_USER_ID`, `DOWNLOAD_DIR`, and `TRANSMISSION_REMOTE` (ideal when running on a laptop).
 - When `TELGRAM_BOT_ENABLE` is enabled (`true` or unset), all four Telegram environment variables are required at startup.
 
 ---

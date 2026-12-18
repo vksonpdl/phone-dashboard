@@ -5,6 +5,8 @@ import subprocess
 from flask import Blueprint, jsonify
 from modules.system_info import get_battery, get_storage, get_ram, get_device
 from modules.db_backup import cleanup_backup_dir, create_database_backup_zip
+from modules.torrents import parse_torrent_list
+from modules.torrent_notifier import start_torrent_monitor
 
 bp = Blueprint("telegram_bot", __name__, url_prefix="/api/telegram")
 
@@ -399,12 +401,39 @@ def _run_polling():
     bot.infinity_polling(timeout=60, long_polling_timeout=60)
 
 
+def _fetch_torrents_for_notifier():
+    if not TRANSMISSION_REMOTE:
+        return []
+    proc = subprocess.run(
+        [TRANSMISSION_REMOTE, "-l"],
+        capture_output=True,
+        text=True,
+        timeout=5,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(proc.stderr.strip() or "Transmission daemon not reachable")
+    return parse_torrent_list(proc.stdout)
+
+
+def _send_torrent_completion_message(text):
+    if bot is not None and ALLOWED_USER_ID is not None:
+        bot.send_message(ALLOWED_USER_ID, text, parse_mode="Markdown")
+
+
 def init_bot():
     global _bot_started
+    if not is_bot_enabled():
+        return
     if not _bot_started:
         _bot_started = True
         thread = threading.Thread(target=_run_polling, daemon=True)
         thread.start()
+        if ALLOWED_USER_ID is not None:
+            start_torrent_monitor(
+                _fetch_torrents_for_notifier,
+                _send_torrent_completion_message,
+                poll_interval_seconds=15,
+            )
 
 
 @bp.get("/status")
