@@ -1,8 +1,8 @@
 <!--
 Sync Impact Report:
-- Version change: 1.0.0 -> 1.1.0
+- Version change: 1.1.0 -> 1.2.0
 - Modified principles: N/A
-- Added sections: Core Principles (VI. Documentation Synchronization); Development Workflow & Conventions (Documentation Review & Update); Governance (Documentation Compliance).
+- Added sections: Core Principles (VII. Telegram Feature Gating)
 - Removed sections: N/A
 - Follow-up TODOs: None
 -->
@@ -29,6 +29,9 @@ Adhere strictly to YAGNI ("You Aren't Gonna Need It"). Keep code concise, readab
 ### VI. Documentation Synchronization
 Project documentation is a first-class artifact and must remain accurate and synchronized with the codebase at all times. Any change to features, modules, endpoints, configuration, dependencies, or workflows requires reviewing existing documentation and updating it in the same change set when affected.
 
+### VII. Telegram Feature Gating
+All Telegram features—including bot polling, command and menu handlers, background schedulers, and outbound Telegram notifications—MUST respect `TELGRAM_BOT_ENABLE` and remain completely disabled whenever `TELGRAM_BOT_ENABLE` is `false` (case-insensitive, or `0`/`no`/`off`). When disabled, Telegram components MUST NOT start background threads, dispatch Telegram API calls, or require Telegram-specific environment variables (`BOT_TOKEN`, `ALLOWED_USER_ID`, `DOWNLOAD_DIR`, `TRANSMISSION_REMOTE`), allowing local and non-Telegram deployments (such as laptop mode) to run cleanly.
+
 ## Technology & Architecture Constraints
 
 - **Language & Runtime**: Python 3.x.
@@ -51,4 +54,4 @@ Project documentation is a first-class artifact and must remain accurate and syn
 - **Amendments**: Amendments require documented rationale, semantic version increments, and impact analysis via Sync Impact Reports.
 - **Compliance Review**: All code contributions, reviews, and architectural changes must verify compliance with these core principles and constraints, including confirming that project documentation has been reviewed and updated as needed.
 
-**Version**: 1.1.0 | **Ratified**: 2026-11-16 | **Last Amended**: 2026-12-17
+**Version**: 1.2.0 | **Ratified**: 2026-11-16 | **Last Amended**: 2026-12-18

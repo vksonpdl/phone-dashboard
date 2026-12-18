@@ -11,6 +11,7 @@ modules/                 # Standalone Flask Blueprints (one domain per file)
 ├── wifi.py             # /api/wifi
 ├── torrents.py         # /api/torrents
 ├── telegram_bot.py     # /api/telegram + Telegram bot polling thread
+├── torrent_notifier.py # Completed-torrent Telegram notification monitor
 ├── db_backup.py        # PostgreSQL pg_dump & ZIP backup helper for Telegram DB Backup
 ├── financial_status.py # /api/v1/financial-status (PostgreSQL-backed)
 ├── prompts.py          # /api/v1/prompts (PostgreSQL-backed reusable prompts)
