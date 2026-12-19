@@ -1,8 +1,8 @@
 <!--
 Sync Impact Report:
-- Version change: 1.3.0 -> 1.4.0
+- Version change: 1.4.0 -> 1.5.0
 - Modified principles: N/A
-- Added sections: Core Principles (IX. Dual-Channel Alerting & Fault Isolation)
+- Added sections: Core Principles (X. Telegram Actions Tab Synchronization)
 - Removed sections: N/A
 - Follow-up TODOs: None
 -->
@@ -41,6 +41,9 @@ Whenever any application alert is triggered, the alerting workflow MUST automati
 - **Telegram Notification**: When `TELGRAM_BOT_ENABLE` is enabled (`true`), send a Telegram message to `ALLOWED_USER_ID` (using `BOT_TOKEN`) containing both `alert_type` and `alert_message` (and skip Telegram dispatch entirely when `TELGRAM_BOT_ENABLE` is `false`, per Principle VII).
 - **Fault Isolation**: Both steps MUST execute independently so that a Telegram API failure never prevents persisting the alert to the database, and a database persistence failure never prevents sending the Telegram notification. Any failure in either channel MUST be logged gracefully without crashing or interrupting the main application flow.
 
+### X. Telegram Actions Tab Synchronization
+Any future addition, modification, or removal of Telegram bot commands, interactive menu actions, outbound alerts, or automated Telegram messages MUST also update the **Telegram Actions** tab in Patoli MotoHub-dashboard (`static/index.html`) in the same change so the in-app reference documentation remains synchronized with the implementation.
+
 ## Technology & Architecture Constraints
 
 - **Language & Runtime**: Python 3.x.
@@ -63,4 +66,4 @@ Whenever any application alert is triggered, the alerting workflow MUST automati
 - **Amendments**: Amendments require documented rationale, semantic version increments, and impact analysis via Sync Impact Reports.
 - **Compliance Review**: All code contributions, reviews, and architectural changes must verify compliance with these core principles and constraints, including confirming that project documentation has been reviewed and updated as needed.
 
-**Version**: 1.4.0 | **Ratified**: 2026-11-16 | **Last Amended**: 2026-12-18
+**Version**: 1.5.0 | **Ratified**: 2026-11-16 | **Last Amended**: 2026-12-19

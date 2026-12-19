@@ -6,8 +6,9 @@ This guide describes every user-facing capability in Phone Dashboard, how it beh
 
 Displays real-time device health and resource utilization:
 
+- **CPU Usage**: Live CPU usage percentage from `/proc/stat` (with safe `None` / `N/A` fallback when unavailable).
 - **RAM**: Total, used, available (GB), and usage percentage parsed from `/proc/meminfo`.
-- **Storage**: Disk usage (total, used, free, percent) for Internal Storage (`/data/media/0`), System Data (`/data`), and auto-detected external SD cards mounted under `/storage/` (entries containing `-`, excluding `emulated` and `self`).
+- **Internal Storage**: Disk usage (total, used, free, percent) for Internal Storage (`/data/media/0`), and auto-detected external SD cards mounted under `/storage/` (entries containing `-`, excluding `emulated` and `self`).
 - **Battery**: Charge percentage (`capacity`), charging status (`status`, `is_charging`), temperature in °C (`temp` / 10), voltage in V (`voltage_now` / 1,000,000), and health from `/sys/class/power_supply/battery/`.
 - **Device & Phone IP**:
   - Model, manufacturer, and Android version via `getprop`.
@@ -67,8 +68,9 @@ Runs a background Telegram polling thread (started automatically when `app.py` i
   - `/download` or **Start Torrent Download**: Prompts for a `magnet:?xt=...` link (also accepts magnet links pasted directly) and starts the download via `TRANSMISSION_REMOTE -a <magnet> -w <DOWNLOAD_DIR>`.
   - `/status` or **Get Torrents Status**: Formats active/queued torrents from `TRANSMISSION_REMOTE -l`.
   - `/delete` or **Delete Torrent**: Prompts for a numeric torrent ID and runs `TRANSMISSION_REMOTE -t <id> --remove-and-delete`.
-  - `/deviceinfo` or **Get Device Info**: Sends a formatted summary of device IP, model, Android/kernel version, uptime, battery, storage, RAM, and clickable **Dashboard URLs** (`Device Monitor` at `http://<CurrentIP>:8080` and `Finance Status Tracker` at `http://<CurrentIP>:8080/finance-status`).
+  - `/deviceinfo` or **Get Device Info**: Sends a formatted summary of device IP, model, Android/kernel version, uptime, battery, storage, RAM, CPU usage, and clickable **Dashboard URLs** (`Device Monitor` at `http://<CurrentIP>:8080` and `Finance Status Tracker` at `http://<CurrentIP>:8080/finance-status`). Also sent automatically once on application startup when `TELGRAM_BOT_ENABLE` is enabled (with graceful error logging).
   - `/dbbackup` or **DB Backup**: Generates a full PostgreSQL plain-SQL dump (`pg_dump`), packages it with `backup_summary.txt` (timestamp, database/schema, PostgreSQL version, per-table record counts, dump format) and `restore_guide.txt` (including `\restrict` troubleshooting for older `psql` clients) into `YYYY-MM-DD-HH-MM-SS.zip`, validates Telegram's 50 MB limit, sends it as a document attachment, reports errors gracefully, and cleans up temporary files.
+- **Telegram Actions Tab (`static/index.html`)**: Patoli MotoHub-dashboard includes a dedicated **Telegram Actions** tab documenting all active Bot Commands / Interactive Actions and Automated Outbound Alerts & Notifications. Any addition, modification, or removal of Telegram bot commands, outbound alerts, or automated Telegram messages must also update this tab in the same change.
 - **Torrent Completion Notifications (`modules/torrent_notifier.py`)**: Monitors `transmission-remote -l` in a background daemon thread when Telegram is enabled, baselining pre-existing completed downloads on startup and sending a one-time Telegram message to `ALLOWED_USER_ID` with `"Download Completed"`, the torrent/file name, and human-readable file size when a download finishes (logging any Telegram/Transmission errors gracefully).
 - **Web Status Endpoint**: Exposes `/api/telegram/status` returning `{"running": true/false}`.
 
@@ -110,6 +112,14 @@ Provides a PostgreSQL-backed alerts log (`alerts` table) and a new **Alerts** ta
 - **Server-Side Sorting & Pagination**: `GET /api/alerts` defaults to `created_at desc` and supports sorting by `alert_type`, `created_at` (displayed as **GENERATED AT**), or `alert_message` (`asc`/`desc`) and pagination (`page`, `page_size` / `limit`). Clicking any table header toggles sort order, displays an active sort indicator, and resets to page 1.
 - **Theme & Confirmation Controls**: Includes a header Dark Mode / Light Mode toggle across **Patoli MotoHub-dashboard**, a clean `"No alerts found"` empty state, and **Confirm / Cancel** confirmation popups before row **Delete** or **Clear All** actions.
 - **Authentication**: Protects `/api/alerts` endpoints via Google OAuth session or `X-API-Key` header when auth is configured.
+- **Battery Monitoring Alerts (`modules/battery_monitor.py`)**: Periodically checks battery telemetry (`get_battery()`) when valid and discharging (ignoring `status == "Unknown"` and charging states):
+  - **Low Battery Warning (`WARN` `< 35%`)**: Persists a `WARN` alert via `POST /api/alerts` and notifies `ALLOWED_USER_ID` on Telegram (when `TELGRAM_BOT_ENABLE` is enabled) with current battery percentage and a `25%` auto-shutdown warning (with duplicate suppression until recovery).
+  - **Critical Low Battery Shutdown (`ERROR` `< 25%`)**: Independently attempts `POST /api/alerts` (`ERROR`) and Telegram shutdown notification, then mandatorily executes the device shutdown command even if DB or Telegram fails.
+- **System Monitoring Alerts (`modules/system_monitor.py`) & Configured Rules Summary**:
+  - **High Temperature (`ERROR` `>= 45°C`)**: Sends `ERROR` alert (DB + Telegram when enabled) and executes mandatory device restart even if DB/Telegram fails (ignoring `"N/A"` fallback).
+  - **CPU / Memory Warning (`WARN` `> 80%`)**: Identifies top 1–3 offending processes (`name`, `%CPU`, `%MEM`), sends `WARN` alert naming crossed metric(s), percentage(s), and `> 93%` auto-restart notice with no restart/shutdown.
+  - **CPU / Memory Critical (`ERROR` `> 93%`)**: Identifies top 1–3 offending processes, sends `ERROR` alert naming crossed metric(s), percentage(s), and restarting notice, and executes mandatory device restart even if DB/Telegram fails.
+  - **Configured Alert Rules Summary**: Read-only table positioned above **System & Application Alerts** in the **Alerts** tab showing all 5 active alert rules with `Alert Type` badges, thresholds, and actions taken (`Auto-Restart` for High Temp & CPU/Memory Critical, `Auto-Shutdown` for Low Battery Critical).
 
 ---
 

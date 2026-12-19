@@ -89,9 +89,11 @@ class TestTelegramBotToggle(unittest.TestCase):
                 "kernel": "6.1",
                 "uptime": "1h 5m",
                 "phone_ip": {"ipv4": "192.168.1.42", "ipv6": "N/A"},
+                "cpu_percent": 37.5,
             }),
         ):
             msg = mod.format_device_info()
+        self.assertIn("37.5%", msg)
         self.assertIn("Device Monitor: http://192.168.1.42:8080", msg)
         self.assertIn("Finance Status Tracker: http://192.168.1.42:8080/finance-status", msg)
 
@@ -113,6 +115,36 @@ class TestTelegramBotToggle(unittest.TestCase):
             msg = mod.format_device_info()
         self.assertNotIn("http://N/A:8080", msg)
         self.assertIn("Unavailable (no active IPv4 address)", msg)
+
+    def test_send_startup_device_info_enabled_disabled_and_error_resilience(self):
+        from unittest.mock import MagicMock
+
+        mod = self._import_fresh_module({"TELGRAM_BOT_ENABLE": "false"})
+        fake_bot = MagicMock()
+        mod.bot = fake_bot
+        mod.ALLOWED_USER_ID = 12345
+
+        # Disabled when TELGRAM_BOT_ENABLE=false
+        with patch.dict(os.environ, {"TELGRAM_BOT_ENABLE": "false"}):
+            self.assertFalse(mod.send_startup_device_info())
+        fake_bot.send_message.assert_not_called()
+
+        # Enabled sends startup + Device Info including CPU
+        with patch.dict(os.environ, {"TELGRAM_BOT_ENABLE": "true"}), patch.object(
+            mod, "format_device_info", return_value="📱 *Device Status & Info*\n• Usage: `42.0%`"
+        ):
+            self.assertTrue(mod.send_startup_device_info())
+        fake_bot.send_message.assert_called_once()
+        sent_text = fake_bot.send_message.call_args[0][1]
+        self.assertIn("Application Started", sent_text)
+        self.assertIn("42.0%", sent_text)
+
+        # Telegram failure is logged gracefully without raising
+        fake_bot.send_message.side_effect = RuntimeError("Telegram unreachable")
+        with patch.dict(os.environ, {"TELGRAM_BOT_ENABLE": "true"}), patch.object(
+            mod, "format_device_info", return_value="info"
+        ), self.assertLogs(mod.__name__, level="ERROR"):
+            self.assertFalse(mod.send_startup_device_info())
 
     def test_handle_db_backup_sends_document_and_cleans_up(self):
         import tempfile
@@ -156,6 +188,18 @@ class TestTelegramBotToggle(unittest.TestCase):
         mod.bot.send_document.assert_not_called()
         sent_texts = [call.args[1] for call in mod.bot.send_message.call_args_list]
         self.assertTrue(any("DB Backup failed" in t and "pg_dump missing" in t for t in sent_texts))
+
+    def test_cloudflared_removed_from_menu_and_handlers(self):
+        mod = self._import_fresh_module({"TELGRAM_BOT_ENABLE": "false"})
+        mod.types = MagicMock()
+        mod.types.KeyboardButton.side_effect = lambda label: label
+
+        mod.main_menu_keyboard()
+        button_labels = [call.args[0] for call in mod.types.KeyboardButton.call_args_list]
+        self.assertNotIn("Start cloudflared", button_labels)
+        self.assertNotIn("Stop cloudflared", button_labels)
+        self.assertFalse(hasattr(mod, "handle_start_cloudflared"))
+        self.assertFalse(hasattr(mod, "handle_stop_cloudflared"))
 
 
 if __name__ == "__main__":

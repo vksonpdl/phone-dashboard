@@ -30,6 +30,7 @@
     <button class="tab-btn" data-tab="torrents">Torrent Status</button>
     <button class="tab-btn" data-tab="wifi">Wi-Fi Dashboard</button>
     <button class="tab-btn" data-tab="alerts">Alerts</button>
+    <button class="tab-btn" data-tab="telegram-actions">Telegram Actions</button>
   </nav>
 
   <!-- TAB 1: System Overview -->
@@ -45,6 +46,13 @@
         <div class="kv-row"><span>Uptime</span><span id="dev-uptime">--</span></div>
       </div>
       
+      <!-- CPU Usage Tile -->
+      <div class="card">
+        <h2>CPU Usage</h2>
+        <div class="metric-big" id="cpu-pct">--%</div>
+        <div class="progress-bg"><div class="progress-fill" id="cpu-bar" style="width:0%"></div></div>
+      </div>
+
       <!-- RAM Tile -->
       <div class="card">
         <h2>Memory (RAM)</h2>
@@ -55,10 +63,15 @@
         <div class="kv-row"><span>Total</span><span id="ram-total">--</span></div>
       </div>
 
-      <!-- Storage Tile -->
+      <!-- Internal Storage Tile -->
       <div class="card">
-        <h2>Storage</h2>
-        <div id="storage-list">Loading...</div>
+        <h2>Internal Storage</h2>
+        <div class="metric-big" id="storage-pct">--%</div>
+        <div class="progress-bg"><div class="progress-fill" id="storage-bar" style="width:0%"></div></div>
+        <div class="kv-row"><span>Used</span><span id="storage-used">--</span></div>
+        <div class="kv-row"><span>Available</span><span id="storage-avail">--</span></div>
+        <div class="kv-row"><span>Total</span><span id="storage-total">--</span></div>
+        <div id="storage-extra-list"></div>
       </div>
 
       <!-- Battery Tile -->
@@ -106,6 +119,54 @@
 
   <!-- TAB 4: Alerts -->
   <section id="tab-alerts" class="tab-panel">
+    <div id="configured-alert-rules" class="card rules-card">
+      <h2>Configured Alert Rules</h2>
+      <div class="table-scroll">
+        <table class="wifi-table rules-table">
+          <thead>
+            <tr>
+              <th>Alert Name</th>
+              <th>Alert Type</th>
+              <th>Trigger Condition / Threshold</th>
+              <th>Action Taken</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Low Battery Warning</td>
+              <td><span class="alert-badge badge-warn">WARN</span></td>
+              <td>Battery &lt; 35%</td>
+              <td>DB + Telegram (warns of shutdown at 25%)</td>
+            </tr>
+            <tr>
+              <td>Low Battery Critical</td>
+              <td><span class="alert-badge badge-error">ERROR</span></td>
+              <td>Battery &lt; 25%</td>
+              <td>DB + Telegram + Auto-Shutdown</td>
+            </tr>
+            <tr>
+              <td>High Temperature</td>
+              <td><span class="alert-badge badge-error">ERROR</span></td>
+              <td>Battery / Device Temp &gt;= 45°C</td>
+              <td>DB + Telegram + Auto-Restart</td>
+            </tr>
+            <tr>
+              <td>CPU / Memory Warning</td>
+              <td><span class="alert-badge badge-warn">WARN</span></td>
+              <td>CPU or RAM &gt; 80%</td>
+              <td>DB + Telegram (warns of auto-restart &gt; 93%, no restart)</td>
+            </tr>
+            <tr>
+              <td>CPU / Memory Critical</td>
+              <td><span class="alert-badge badge-error">ERROR</span></td>
+              <td>CPU or RAM &gt; 93%</td>
+              <td>DB + Telegram + Auto-Restart</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
     <div class="card">
       <div class="alerts-header">
         <h2>System &amp; Application Alerts</h2>
@@ -134,6 +195,122 @@
     </div>
   </section>
 
+  <!-- TAB 5: Telegram Actions -->
+  <section id="tab-telegram-actions" class="tab-panel">
+    <div class="card rules-card telegram-sync-note">
+      <strong>Documentation Maintenance Rule:</strong> Any future addition, modification, or removal of Telegram bot commands, outbound alerts, or automated Telegram messages must also update this <strong>Telegram Actions</strong> tab in the same change.
+    </div>
+
+    <div class="card rules-card">
+      <h2>Bot Commands / Interactive Actions</h2>
+      <p class="tg-section-desc">Active only when <code>TELGRAM_BOT_ENABLE</code> is enabled and restricted to <code>ALLOWED_USER_ID</code>.</p>
+      <div class="table-scroll">
+        <table class="wifi-table rules-table">
+          <thead>
+            <tr>
+              <th>Trigger / Command</th>
+              <th>Description</th>
+              <th>Expected Telegram Reply</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>/start</code>, <code>/help</code></td>
+              <td>Registers the native Telegram command menu and displays the main reply keyboard.</td>
+              <td>Welcome message (<em>Patoli Moto Hub Bot Ready</em>) with action keyboard.</td>
+            </tr>
+            <tr>
+              <td><code>/download</code>, <strong>Start Torrent Download</strong>, or direct <code>magnet:?xt=...</code> link</td>
+              <td>Prompts for a magnet link (or parses one pasted directly) and adds the torrent to Transmission.</td>
+              <td>Download queued confirmation or error notice.</td>
+            </tr>
+            <tr>
+              <td><code>/status</code> or <strong>Get Torrents Status</strong></td>
+              <td>Queries Transmission for all active and queued torrents.</td>
+              <td>Formatted list of torrents with progress, speeds, ETA, and status.</td>
+            </tr>
+            <tr>
+              <td><code>/delete</code> or <strong>Delete Torrent</strong></td>
+              <td>Prompts for a numeric torrent ID and removes the torrent along with its downloaded files.</td>
+              <td>Deletion confirmation or error if the torrent ID is invalid.</td>
+            </tr>
+            <tr>
+              <td><code>/deviceinfo</code> or <strong>Get Device Info</strong></td>
+              <td>Collects device &amp; network details, battery, storage, RAM, CPU usage, and dashboard URLs.</td>
+              <td>Formatted summary (<em>Device &amp; Network</em>, <em>Battery</em>, <em>Storage</em>, <em>RAM</em>, <em>CPU</em>, <em>Dashboard URLs</em>).</td>
+            </tr>
+            <tr>
+              <td><code>/dbbackup</code> or <strong>DB Backup</strong></td>
+              <td>Generates a PostgreSQL plain-SQL dump, <code>backup_summary.txt</code>, and <code>restore_guide.txt</code> ZIP (&le; 50 MB).</td>
+              <td>ZIP document attachment with filename caption (or failure message).</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card rules-card">
+      <h2>Automated Outbound Alerts &amp; Notifications</h2>
+      <p class="tg-section-desc">Sent automatically to <code>ALLOWED_USER_ID</code> when <code>TELGRAM_BOT_ENABLE</code> is enabled.</p>
+      <div class="table-scroll">
+        <table class="wifi-table rules-table">
+          <thead>
+            <tr>
+              <th>Event / Alert</th>
+              <th>Severity</th>
+              <th>Trigger Condition</th>
+              <th>Telegram Message &amp; System Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Application Startup</td>
+              <td><span class="alert-badge badge-info">INFO</span></td>
+              <td>Flask application completes startup</td>
+              <td>Sends <em>Application Started</em> followed by full Device Info (including CPU usage). No reboot/shutdown.</td>
+            </tr>
+            <tr>
+              <td>Torrent Download Completed</td>
+              <td><span class="alert-badge badge-info">INFO</span></td>
+              <td>Monitored torrent reaches 100%</td>
+              <td>Sends <em>Download Completed</em>, torrent/file name, and human-readable file size. No reboot/shutdown.</td>
+            </tr>
+            <tr>
+              <td>Low Battery Warning</td>
+              <td><span class="alert-badge badge-warn">WARN</span></td>
+              <td>Battery &lt; 35%</td>
+              <td>DB + Telegram <code>[WARN]</code> alert warning of shutdown at 25%. No reboot/shutdown.</td>
+            </tr>
+            <tr>
+              <td>Low Battery Critical</td>
+              <td><span class="alert-badge badge-error">ERROR</span></td>
+              <td>Battery &lt; 25%</td>
+              <td>DB + Telegram <code>[ERROR]</code> alert + <strong>Auto-Shutdown</strong>.</td>
+            </tr>
+            <tr>
+              <td>High Temperature</td>
+              <td><span class="alert-badge badge-error">ERROR</span></td>
+              <td>Battery / Device Temp &ge; 45°C</td>
+              <td>DB + Telegram <code>[ERROR]</code> alert + <strong>Auto-Restart</strong>.</td>
+            </tr>
+            <tr>
+              <td>CPU / Memory Warning</td>
+              <td><span class="alert-badge badge-warn">WARN</span></td>
+              <td>CPU or RAM &gt; 80%</td>
+              <td>DB + Telegram <code>[WARN]</code> alert with current % and top 1&ndash;3 offending processes (warns of restart &gt; 93%). No reboot/shutdown.</td>
+            </tr>
+            <tr>
+              <td>CPU / Memory Critical</td>
+              <td><span class="alert-badge badge-error">ERROR</span></td>
+              <td>CPU or RAM &gt; 93%</td>
+              <td>DB + Telegram <code>[ERROR]</code> alert with current % and top 1&ndash;3 offending processes + <strong>Auto-Restart</strong>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <!-- Confirmation Popup Modal -->
   <div id="alerts-confirm-modal" class="alerts-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="alerts-modal-title">
     <div class="alerts-modal">
@@ -157,6 +334,13 @@
         const res = await fetch("/api/system");
         const data = await res.json();
 
+        // CPU Usage
+        const cpuPct = data.cpu && data.cpu.percent !== null && data.cpu.percent !== undefined
+          ? Number(data.cpu.percent)
+          : null;
+        document.getElementById("cpu-pct").textContent = cpuPct !== null ? `${cpuPct}%` : "N/A";
+        document.getElementById("cpu-bar").style.width = `${cpuPct !== null ? cpuPct : 0}%`;
+
         // RAM
         document.getElementById("ram-pct").textContent = `${data.ram.percent}%`;
         document.getElementById("ram-bar").style.width = `${data.ram.percent}%`;
@@ -164,9 +348,23 @@
         document.getElementById("ram-avail").textContent = `${data.ram.avail_gb} GB`;
         document.getElementById("ram-total").textContent = `${data.ram.total_gb} GB`;
 
-        // Storage
-        const storageHtml = data.storage.map(vol => `
-          <div style="margin-bottom:12px;">
+        // Internal Storage (+ optional external volumes)
+        const volumes = Array.isArray(data.storage) ? data.storage : [];
+        const internal = volumes.find(v => v.name === "Internal Storage") || volumes[0] || {
+          percent: 0,
+          used_gb: 0,
+          free_gb: 0,
+          total_gb: 0
+        };
+        document.getElementById("storage-pct").textContent = `${internal.percent}%`;
+        document.getElementById("storage-bar").style.width = `${internal.percent}%`;
+        document.getElementById("storage-used").textContent = `${internal.used_gb} GB`;
+        document.getElementById("storage-avail").textContent = `${internal.free_gb} GB`;
+        document.getElementById("storage-total").textContent = `${internal.total_gb} GB`;
+
+        const extraVols = volumes.filter(v => v !== internal);
+        const extraHtml = extraVols.map(vol => `
+          <div style="margin-top:12px;">
             <div class="kv-row" style="border:none;">
               <span>${vol.name}</span>
               <span>${vol.used_gb} / ${vol.total_gb} GB (${vol.percent}%)</span>
@@ -176,7 +374,7 @@
             </div>
           </div>
         `).join("");
-        document.getElementById("storage-list").innerHTML = storageHtml || "No volumes found";
+        document.getElementById("storage-extra-list").innerHTML = extraHtml;
 
         // Battery
         document.getElementById("bat-level").textContent = `${data.battery.level}%`;

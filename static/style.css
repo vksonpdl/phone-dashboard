@@ -431,3 +431,38 @@ pre.terminal-box {
   justify-content: flex-end;
   gap: 10px;
 }
+
+.rules-card {
+  margin-bottom: 16px;
+}
+
+.rules-card h2 {
+  margin-bottom: 10px;
+}
+
+.rules-table th,
+.rules-table td {
+  padding: 8px 10px;
+  font-size: 0.82rem;
+}
+
+.telegram-sync-note {
+  border-left: 4px solid var(--accent);
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--text);
+}
+
+.tg-section-desc {
+  font-size: 0.82rem;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.rules-table code,
+.tg-section-desc code {
+  background: rgba(128, 128, 128, 0.16);
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 0.8rem;
+}

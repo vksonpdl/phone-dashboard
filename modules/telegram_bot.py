@@ -1,9 +1,17 @@
+"""Telegram bot integration for Patoli MotoHub.
+
+Maintenance Rule: Any addition, modification, or removal of Telegram bot
+commands, outbound alerts, or automated Telegram messages MUST also update
+the "Telegram Actions" tab in static/index.html in the same change.
+"""
+
+import logging
 import os
 import re
 import threading
 import subprocess
 from flask import Blueprint, jsonify
-from modules.system_info import get_battery, get_storage, get_ram, get_device
+from modules.system_info import get_battery, get_storage, get_ram, get_device, get_cpu_percent
 from modules.db_backup import cleanup_backup_dir, create_database_backup_zip
 from modules.torrents import parse_torrent_list
 from modules.torrent_notifier import start_torrent_monitor
@@ -94,7 +102,15 @@ def format_device_info():
         # RAM
         lines.append("🧠 *RAM:*")
         lines.append(f"• Total: `{ram.get('total_gb')} GB` | Used: `{ram.get('used_gb')} GB` ({ram.get('percent')}%)")
-        lines.append(f"• Available: `{ram.get('avail_gb')} GB`")
+        lines.append(f"• Available: `{ram.get('avail_gb')} GB`\n")
+
+        # CPU
+        cpu_pct = dev.get("cpu_percent")
+        if cpu_pct is None:
+            cpu_pct = get_cpu_percent()
+        cpu_display = f"{cpu_pct}%" if cpu_pct is not None else "N/A"
+        lines.append("⚙️ *CPU:*")
+        lines.append(f"• Usage: `{cpu_display}`")
 
         # Dashboard URLs
         ipv4 = (ip.get("ipv4") or "").strip()
@@ -418,6 +434,27 @@ def _fetch_torrents_for_notifier():
 def _send_torrent_completion_message(text):
     if bot is not None and ALLOWED_USER_ID is not None:
         bot.send_message(ALLOWED_USER_ID, text, parse_mode="Markdown")
+
+
+def send_startup_device_info():
+    """Send an application-started Telegram message with Device Info when enabled."""
+    try:
+        if not is_bot_enabled():
+            return False
+        if bot is None or ALLOWED_USER_ID is None:
+            return False
+        summary = format_device_info()
+        bot.send_message(
+            ALLOWED_USER_ID,
+            f"🚀 *Application Started*\n\n{summary}",
+            parse_mode="Markdown",
+        )
+        return True
+    except Exception:
+        logging.getLogger(__name__).exception(
+            "Failed to send startup Device Info notification via Telegram."
+        )
+        return False
 
 
 def init_bot():
