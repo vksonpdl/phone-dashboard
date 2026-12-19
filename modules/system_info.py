@@ -1,7 +1,9 @@
 import os
+import platform
 import shutil
 import subprocess
 import socket
+import time
 from flask import Blueprint, jsonify
 
 bp = Blueprint("system_info", __name__, url_prefix="/api/system")
@@ -40,7 +42,6 @@ def get_storage():
     volumes = []
     targets = [
         ("Internal Storage", "/data/media/0"),
-        ("System Data", "/data"),
     ]
     # Auto-detect external MicroSD card if mounted under /storage/
     if os.path.exists("/storage"):
@@ -142,16 +143,49 @@ def get_device():
         "model": _getprop("ro.product.model", "Android Device"),
         "manufacturer": _getprop("ro.product.manufacturer", "Unknown"),
         "android_version": _getprop("ro.build.version.release", "12"),
-        "kernel": os.uname().release.split("-")[0],
+        "kernel": (os.uname().release if hasattr(os, "uname") else platform.release()).split("-")[0],
         "uptime": f"{hours}h {mins}m",
-        "phone_ip": get_phone_ip()
+        "phone_ip": get_phone_ip(),
+        "cpu_percent": get_cpu_percent(),
     }
 
 @bp.get("")
 def system_overview():
     return jsonify({
+        "cpu": {"percent": get_cpu_percent()},
         "ram": get_ram(),
         "storage": get_storage(),
         "battery": get_battery(),
         "device": get_device()
     })
+
+
+def _read_proc_stat_cpu():
+    try:
+        with open("/proc/stat", "r", encoding="utf-8") as f:
+            first = f.readline().strip()
+        if not first.startswith("cpu "):
+            return None
+        parts = [int(x) for x in first.split()[1:]]
+        idle = parts[3] + (parts[4] if len(parts) > 4 else 0)
+        total = sum(parts)
+        return idle, total
+    except Exception:
+        return None
+
+
+def get_cpu_percent(sample_interval=0.1):
+    """Return active CPU usage percentage from /proc/stat, or None if unavailable."""
+    first = _read_proc_stat_cpu()
+    if first is None:
+        return None
+    time.sleep(sample_interval)
+    second = _read_proc_stat_cpu()
+    if second is None:
+        return None
+    idle_delta = second[0] - first[0]
+    total_delta = second[1] - first[1]
+    if total_delta <= 0:
+        return 0.0
+    usage = (1.0 - (idle_delta / total_delta)) * 100.0
+    return round(max(0.0, min(100.0, usage)), 1)

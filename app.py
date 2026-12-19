@@ -18,4 +18,11 @@ def serve_ui():
     return send_from_directory("static", "index.html")
 
 if __name__ == "__main__":
+    from modules.battery_monitor import start_battery_monitor
+    from modules.system_monitor import start_system_monitor
+    from modules.telegram_bot import send_startup_device_info
+
+    start_battery_monitor()
+    start_system_monitor()
+    send_startup_device_info()
     app.run(host="0.0.0.0", port=8080)

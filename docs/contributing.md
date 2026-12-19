@@ -15,6 +15,8 @@ modules/                 # Standalone Flask Blueprints (one domain per file)
 ├── db_backup.py        # PostgreSQL pg_dump & ZIP backup helper for Telegram DB Backup
 ├── financial_status.py # /api/v1/financial-status (PostgreSQL-backed)
 ├── alerts.py           # /api/alerts (PostgreSQL-backed alerts management)
+├── battery_monitor.py  # Low-battery WARN/ERROR alerts & mandatory auto-shutdown
+├── system_monitor.py   # High-temp (>=45C) & CPU/RAM (>80%/90%) alerts & shutdown
 ├── prompts.py          # /api/v1/prompts (PostgreSQL-backed reusable prompts)
 └── finance_status_ui.py # /finance-status SPA route
 static/                 # Plain HTML, Vanilla CSS & JS frontends
@@ -50,6 +52,7 @@ On startup, `app.py` scans `modules/` in sorted order:
 - **Lightweight Vanilla Frontend**: Keep UI changes in `static/index.html` and `static/style.css` without introducing heavy frontend build tools or frameworks.
 - **Robust Error Resilience & Fallbacks**: Wrap OS/hardware calls (`getprop`, `dumpsys`, `/proc`, `/sys/class`, `transmission-remote`) in exception handling and return safe fallback defaults so the app remains functional outside Android.
 - **Minimalist Dependencies & YAGNI**: Rely on the Python standard library and Flask; avoid adding third-party packages or speculative abstractions without explicit justification.
+- **Telegram Actions Tab Synchronization**: Any addition, modification, or removal of Telegram bot commands, outbound alerts, or automated Telegram messages must also update the **Telegram Actions** tab in `static/index.html` in the same change.
 
 ## Running Tests & Verification
 
