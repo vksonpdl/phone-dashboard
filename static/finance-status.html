@@ -3,16 +3,28 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Finance Status</title>
+  <title>💰 | Finance Status Tracker</title>
+  <meta name="csrf-token" content="{{ csrf_token() }}" />
   <link rel="stylesheet" href="/static/finance-status.css" />
+  <link rel="stylesheet" href="/static/shared-nav.css" />
 </head>
 <body>
+  <nav class="global-nav" aria-label="Dashboards">
+    <a class="global-nav-link" href="/">🖥️ | Patoli MotoHub</a>
+    <a class="global-nav-link active" href="/finance-status" aria-current="page">💰 | Finance Status Tracker</a>
+  </nav>
   <header>
     <div>
-      <h1>Finance Status Tracker</h1>
+      <h1>💰 | Finance Status Tracker</h1>
       <p class="subtitle">Monthly net worth summary, fund-type progress, and batch entry</p>
     </div>
-    <button id="theme-toggle-btn" class="btn theme-toggle-btn" type="button" title="Toggle Dark/Light Mode" aria-pressed="false">🌙 Dark</button>
+    <div class="header-actions">
+      <button id="theme-toggle-btn" class="btn theme-toggle-btn" type="button" title="Toggle Dark/Light Mode" aria-pressed="false">🌙 Dark</button>
+      <form method="post" action="/logout" class="logout-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <button id="logout-btn" class="btn btn-logout" type="submit">Logout</button>
+      </form>
+    </div>
   </header>
 
   <nav class="tabs" role="tablist">

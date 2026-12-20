@@ -5,6 +5,7 @@ from flask import Flask
 
 import modules.financial_status as fs
 import modules.prompts as prompts_mod
+from modules.auth import init_auth
 
 
 class FakeUniqueViolation(Exception):
@@ -89,7 +90,10 @@ class FakePromptsConn:
 class TestPromptsApi(unittest.TestCase):
     def setUp(self):
         self.app = Flask(__name__)
+        self.app.config["LOGIN_DISABLED"] = True
+        self.app.config["WTF_CSRF_ENABLED"] = False
         self.app.register_blueprint(prompts_mod.bp)
+        init_auth(self.app)
         self.client = self.app.test_client()
         self.conn = FakePromptsConn()
 

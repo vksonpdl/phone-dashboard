@@ -28,8 +28,8 @@ def reset_battery_monitor_state():
 
 
 def _persist_alert_via_api(alert_type, alert_message):
-    """Persist an alert record via POST /api/alerts using stdlib urllib."""
-    url = os.environ.get("ALERTS_API_URL", "http://127.0.0.1:8080/api/alerts")
+    """Persist an alert record via POST /api/v1/alerts using stdlib urllib."""
+    url = os.environ.get("ALERTS_API_URL", "http://127.0.0.1:8080/api/v1/alerts")
     body = json.dumps(
         {"alert_type": alert_type, "alert_message": alert_message}
     ).encode("utf-8")
@@ -69,7 +69,7 @@ def dispatch_alert(alert_type, alert_message, persist_fn=None, notify_fn=None):
         persist(alert_type, alert_message)
         persisted = True
     except Exception:
-        logger.exception("Failed to persist %s alert via POST /api/alerts.", alert_type)
+        logger.exception("Failed to persist %s alert via POST /api/v1/alerts.", alert_type)
 
     try:
         result = notify(alert_type, alert_message)

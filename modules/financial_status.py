@@ -2,6 +2,7 @@ import os
 import re
 import threading
 from flask import Blueprint, jsonify, request
+from modules.auth import finance_auth_required
 
 try:
     import psycopg
@@ -11,6 +12,12 @@ except ImportError:  # pragma: no cover - handled gracefully at runtime
     pg_errors = None
 
 bp = Blueprint("financial_status", __name__, url_prefix="/api/v1/financial-status")
+
+
+@bp.before_request
+@finance_auth_required
+def _require_finance_auth():
+    return None
 
 TYPE_OF_FUND_SEEDS = (
     "Savings",

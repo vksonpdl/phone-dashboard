@@ -31,7 +31,7 @@ class TestTelegramBotToggle(unittest.TestCase):
             app.register_blueprint(mod.bp)
             client = app.test_client()
             with patch.dict(os.environ, {"TELGRAM_BOT_ENABLE": val}, clear=True):
-                resp = client.get("/api/telegram/status")
+                resp = client.get("/api/v1/telegram/status")
             self.assertEqual(resp.status_code, 200)
             self.assertEqual(resp.get_json(), {"running": False, "enabled": False})
 
@@ -68,7 +68,7 @@ class TestTelegramBotToggle(unittest.TestCase):
             app.register_blueprint(mod.bp)
             client = app.test_client()
             with patch.dict(os.environ, env, clear=True):
-                resp = client.get("/api/telegram/status")
+                resp = client.get("/api/v1/telegram/status")
             self.assertEqual(resp.status_code, 200)
             self.assertEqual(resp.get_json(), {"running": True, "enabled": True})
 

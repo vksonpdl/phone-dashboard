@@ -1,4 +1,28 @@
 (() => {
+  function getCsrfToken() {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    return meta ? meta.getAttribute("content") || "" : "";
+  }
+
+  async function financeFetch(url, options = {}) {
+    const opts = { ...options };
+    const method = (opts.method || "GET").toUpperCase();
+    if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+      const headers = new Headers(opts.headers || {});
+      const token = getCsrfToken();
+      if (token && !headers.has("X-CSRFToken")) {
+        headers.set("X-CSRFToken", token);
+      }
+      opts.headers = headers;
+    }
+    const res = await fetch(url, opts);
+    if (res.status === 401) {
+      window.location.href = `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+      throw new Error("Authentication required");
+    }
+    return res;
+  }
+
   const state = {
     items: [],
     months: [],
@@ -187,7 +211,7 @@
   async function loadSummary() {
     setBanner(summaryBanner, "info", "Loading financial summary...");
     try {
-      const res = await fetch("/api/v1/financial-status");
+      const res = await financeFetch("/api/v1/financial-status");
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || `HTTP ${res.status}`);
@@ -776,7 +800,7 @@
   async function loadLookups() {
     setBanner(addStatusBanner, "info", "Loading fund types and asset classes...");
     try {
-      const res = await fetch("/api/v1/financial-status/lookups");
+      const res = await financeFetch("/api/v1/financial-status/lookups");
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || `HTTP ${res.status}`);
@@ -796,7 +820,7 @@
 
   async function loadMappings() {
     try {
-      const res = await fetch("/api/v1/financial-status/mappings");
+      const res = await financeFetch("/api/v1/financial-status/mappings");
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || `HTTP ${res.status}`);
@@ -919,7 +943,7 @@
     const period = state.updaterPeriod || currentYearMonth();
     state.updaterPeriod = period;
     try {
-      const res = await fetch(`/api/v1/financial-status?yearMonth=${encodeURIComponent(period)}`);
+      const res = await financeFetch(`/api/v1/financial-status?yearMonth=${encodeURIComponent(period)}`);
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || `HTTP ${res.status}`);
@@ -1024,7 +1048,7 @@
     if (!confirmed) return;
     setBanner(addStatusBanner, "info", "Updating record...");
     try {
-      const res = await fetch(`/api/v1/financial-status/${rec.id}`, {
+      const res = await financeFetch(`/api/v1/financial-status/${rec.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1066,7 +1090,7 @@
     if (!confirmed) return;
     setBanner(addStatusBanner, "info", "Deleting record...");
     try {
-      const res = await fetch(`/api/v1/financial-status/${rec.id}`, {
+      const res = await financeFetch(`/api/v1/financial-status/${rec.id}`, {
         method: "DELETE",
       });
       const data = await res.json();
@@ -1133,7 +1157,7 @@
 
     setBanner(addStatusBanner, "info", "Adding financial status record...");
     try {
-      const res = await fetch("/api/v1/financial-status", {
+      const res = await financeFetch("/api/v1/financial-status", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -1181,7 +1205,7 @@
 
   async function loadConfigMappings() {
     try {
-      const res = await fetch("/api/v1/financial-status/mappings?includeInactive=true");
+      const res = await financeFetch("/api/v1/financial-status/mappings?includeInactive=true");
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || `HTTP ${res.status}`);
@@ -1254,7 +1278,7 @@
     const actionLabel = nextActive ? "Re-activate" : "Soft Delete";
     setBanner(configStatusBanner, "info", `${actionLabel} in progress...`);
     try {
-      const res = await fetch(`/api/v1/financial-status/asset-classes/${asset.assetClassId}/status`, {
+      const res = await financeFetch(`/api/v1/financial-status/asset-classes/${asset.assetClassId}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isActive: nextActive }),
@@ -1299,7 +1323,7 @@
 
     setBanner(configStatusBanner, "info", "Adding Asset Class / Type mapping...");
     try {
-      const res = await fetch("/api/v1/financial-status/mappings", {
+      const res = await financeFetch("/api/v1/financial-status/mappings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ assetClassType, typeOfFunds }),
@@ -1367,7 +1391,7 @@
 
   async function loadPrompts() {
     try {
-      const res = await fetch("/api/v1/prompts");
+      const res = await financeFetch("/api/v1/prompts");
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || `HTTP ${res.status}`);
@@ -1518,7 +1542,7 @@
 
     setBanner(promptsStatusBanner, "info", "Updating prompt...");
     try {
-      const res = await fetch(`/api/v1/prompts/${prompt.id}`, {
+      const res = await financeFetch(`/api/v1/prompts/${prompt.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, promptText: rawText }),
@@ -1547,7 +1571,7 @@
 
     setBanner(promptsStatusBanner, "info", "Deleting prompt...");
     try {
-      const res = await fetch(`/api/v1/prompts/${prompt.id}`, { method: "DELETE" });
+      const res = await financeFetch(`/api/v1/prompts/${prompt.id}`, { method: "DELETE" });
       const data = await res.json();
       if (!res.ok) {
         setBanner(promptsStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Delete failed"}`);
@@ -1584,7 +1608,7 @@
 
       setBanner(promptsStatusBanner, "info", "Saving prompt...");
       try {
-        const res = await fetch("/api/v1/prompts", {
+        const res = await financeFetch("/api/v1/prompts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ title, promptText }),

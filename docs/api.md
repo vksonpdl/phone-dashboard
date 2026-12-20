@@ -8,52 +8,40 @@ Phone Dashboard serves a static frontend and RESTful JSON APIs on port `8080` (`
 
 | Method | Path | Description | Source |
 | --- | --- | --- | --- |
-| `GET` | `/` | Serves `static/index.html` | `app.py` |
-| `GET` | `/finance-status` | Serves the Finance Status SPA (`static/finance-status.html`) | `modules/finance_status_ui.py` |
+| `GET` | `/` | Serves `static/index.html` (Public — Login Required: No) | `app.py` |
+| `GET` | `/finance-status` | Serves the Finance Status SPA (Protected — Login Required: Yes; redirects to `/login`) | `modules/finance_status_ui.py` |
+| `GET`, `POST` | `/login` | Renders and processes the Finance Status Tracker login form (CSRF-protected) | `modules/auth.py` |
+| `POST` | `/logout` | Invalidates the active session and redirects to `/` (CSRF-protected) | `modules/auth.py` |
 
-### System Info (`modules/system_info.py`)
+### Complete `/api/v1/` API Inventory
 
-| Method | Path | Description | Source |
-| --- | --- | --- | --- |
-| `GET` | `/api/system` | Returns `ram`, `storage` (list), `battery`, and `device` (including `phone_ip.ipv4` and `phone_ip.ipv6`). | `modules/system_info.py` |
+All backend APIs are standardized under `/api/v1/`.
 
-### Wi-Fi & Devices (`modules/wifi.py`)
-
-| Method | Path | Description | Source |
-| --- | --- | --- | --- |
-| `GET` | `/api/wifi` | Returns `wifi` connection status (`connected`, `ssid`, `rssi`, `ip_address`, `gateway`, `frequency_band`, `link_speed`, `connection_duration`) and `devices` list (`hostname`, `ip_address`, `mac_address`, `connection_duration`). | `modules/wifi.py` |
-
-### Torrents (`modules/torrents.py`)
-
-| Method | Path | Description | Source |
-| --- | --- | --- | --- |
-| `GET` | `/api/torrents` | Returns `{"ok": true, "raw": "...", "items": [...]}` or `{"ok": false, "error": "...", "raw": ""}` on error. | `modules/torrents.py` |
-| `GET` | `/api/torrents/<int:torrent_id>/files` | Lists completed, wanted files for `torrent_id` (`id`, `name`, `size`, `url`). Returns `404`/`500`/`502`/`504` on error. | `modules/torrents.py` |
-| `GET` | `/api/torrents/<int:torrent_id>/files/<int:file_index>` | Downloads the completed file as an attachment. Returns `404` if unavailable. | `modules/torrents.py` |
-
-### Telegram Bot (`modules/telegram_bot.py`)
-
-| Method | Path | Description | Source |
-| --- | --- | --- | --- |
-| `GET` | `/api/telegram/status` | Returns `{"running": true/false, "enabled": true/false}` reflecting whether the bot is enabled via `TELGRAM_BOT_ENABLE` and polling. | `modules/telegram_bot.py` |
-
-### Monthly Financial Status Tracker (`modules/financial_status.py`)
-
-| Method | Path | Description | Source |
-| --- | --- | --- | --- |
-| `POST` | `/api/v1/financial-status` | Atomically creates a non-empty list of monthly snapshots (`201`, `400`, `409`, `503`). | `modules/financial_status.py` |
-| `GET` | `/api/v1/financial-status` | Lists snapshots with optional `yearMonth`, `typeOfFund`, `assetClassType` query filters (`200`, `400`, `503`). | `modules/financial_status.py` |
-| `GET` | `/api/v1/financial-status/<int:record_id>` | Retrieves a single snapshot by ID (`200`, `404`, `503`). | `modules/financial_status.py` |
-| `PUT` | `/api/v1/financial-status/<int:record_id>` | Updates a snapshot, preserving `createdDateTime` and refreshing `lastUpdatedTime` (`200`, `400`, `404`, `409`, `503`). | `modules/financial_status.py` |
-| `DELETE` | `/api/v1/financial-status/<int:record_id>` | Deletes a snapshot by ID (`200`, `404`, `503`). | `modules/financial_status.py` |
-| `GET` | `/api/v1/financial-status/lookups` | Returns seeded `typeOfFund` (6) and active `assetClassType` lookup lists (`200`, `503`). | `modules/financial_status.py` |
-| `GET` | `/api/v1/financial-status/mappings` | Returns allowed `typeOfFund` to `assetClassType` mappings (`?includeInactive=true` includes soft-deleted asset classes) (`200`, `503`). | `modules/financial_status.py` |
-| `POST` | `/api/v1/financial-status/mappings` | Creates a new `assetClassType` mapped to one or more `typeOfFund` entries (`201`, `400`, `409`, `503`). | `modules/financial_status.py` |
-| `PATCH` | `/api/v1/financial-status/asset-classes/<int:asset_id>/status` | Soft deletes (`isActive: false`) or re-activates (`isActive: true`) an `assetClassType` (`200`, `400`, `404`, `503`). | `modules/financial_status.py` |
-| `GET` | `/api/v1/prompts` | Lists all saved reusable prompts ordered by `updated_at DESC, id DESC` (`200`, `503`). | `modules/prompts.py` |
-| `POST` | `/api/v1/prompts` | Creates a new prompt with unique `title` and multi-line `promptText` (`201`, `400`, `409`, `503`). | `modules/prompts.py` |
-| `PUT` / `PATCH` | `/api/v1/prompts/<int:prompt_id>` | Updates an existing prompt's `title` and/or `promptText` with uniqueness validation (`200`, `400`, `404`, `409`, `503`). | `modules/prompts.py` |
-| `DELETE` | `/api/v1/prompts/<int:prompt_id>` | Deletes a prompt by ID (`200`, `404`, `503`). | `modules/prompts.py` |
+| Method | Path | Access Tier | Description & Usage Locations | Source |
+| --- | --- | --- | --- | --- |
+| `GET` | `/api/v1/system` | **Public** | Returns `ram`, `storage`, `battery`, `cpu`, and `device` (`phone_ip`). Used by Patoli MotoHub **Summary Strip**, **System Overview** tab auto-refresh polling. | `modules/system_info.py` |
+| `GET` | `/api/v1/wifi` | **Public** | Returns Wi-Fi connection status and ARP neighbor devices. Used by Patoli MotoHub **Wi-Fi Dashboard** tab. | `modules/wifi.py` |
+| `GET` | `/api/v1/torrents` | **Public** | Lists active/queued Transmission torrents. Used by Patoli MotoHub **Torrent Status** tab. | `modules/torrents.py` |
+| `GET` | `/api/v1/torrents/<int:torrent_id>/files` | **Public** | Lists completed wanted files for `torrent_id`. Used by Patoli MotoHub **Torrent Status** tab file drawer. | `modules/torrents.py` |
+| `GET` | `/api/v1/torrents/<int:torrent_id>/files/<int:file_index>` | **Public** | Downloads completed torrent file as attachment. Used by Patoli MotoHub **Torrent Status** download links. | `modules/torrents.py` |
+| `GET` | `/api/v1/telegram/status` | **Public** | Returns `{"running": true/false, "enabled": true/false}`. Used by monitoring scripts & tests. | `modules/telegram_bot.py` |
+| `GET` | `/api/v1/alerts` | **Public** *(optional API key/OAuth if configured)* | Paginated/sorted alerts list. Used by Patoli MotoHub **Summary Strip** (`total_count`) and **Triggered Alerts** tab. | `modules/alerts.py` |
+| `POST` | `/api/v1/alerts` | **Public** *(optional API key/OAuth if configured)* | Persists an alert (`INFO`, `WARN`, `ERROR`). Used by `battery_monitor.py`, `system_monitor.py`, and external scripts. | `modules/alerts.py` |
+| `DELETE` | `/api/v1/alerts/<int:alert_id>` | **Public** *(optional API key/OAuth if configured)* | Deletes a single alert (`404` if missing). Used by **Triggered Alerts** row Delete button. | `modules/alerts.py` |
+| `DELETE` | `/api/v1/alerts` | **Public** *(optional API key/OAuth if configured)* | Clears all alerts. Used by **Triggered Alerts** Clear All button. | `modules/alerts.py` |
+| `POST` | `/api/v1/financial-status` | **Secured** (`@finance_auth_required`: Session+CSRF or Bearer `FINANCE_API_TOKEN`) | Atomically creates monthly financial snapshots. Used by **Finance Summary Updater** tab & Postman/scripts. | `modules/financial_status.py` |
+| `GET` | `/api/v1/financial-status` | **Secured** (`@finance_auth_required`) | Lists monthly snapshots with optional filters. Used by Finance **Summary** & **Updater** tabs & Postman/scripts. | `modules/financial_status.py` |
+| `GET` | `/api/v1/financial-status/<int:record_id>` | **Secured** (`@finance_auth_required`) | Retrieves a single snapshot by ID. Used by Postman/scripts. | `modules/financial_status.py` |
+| `PUT` | `/api/v1/financial-status/<int:record_id>` | **Secured** (`@finance_auth_required`) | Updates a snapshot by ID. Used by **Finance Summary Updater** inline Edit & Postman/scripts. | `modules/financial_status.py` |
+| `DELETE` | `/api/v1/financial-status/<int:record_id>` | **Secured** (`@finance_auth_required`) | Deletes a snapshot by ID. Used by **Finance Summary Updater** Delete & Postman/scripts. | `modules/financial_status.py` |
+| `GET` | `/api/v1/financial-status/lookups` | **Secured** (`@finance_auth_required`) | Lists seeded `typeOfFund` and active `assetClassType`. Used by **Finance Summary Updater** & **Config Mapping**. | `modules/financial_status.py` |
+| `GET` | `/api/v1/financial-status/mappings` | **Secured** (`@finance_auth_required`) | Lists allowed `(typeOfFund, assetClassType)` mappings. Used by **Finance Summary Updater** & **Config Mapping**. | `modules/financial_status.py` |
+| `POST` | `/api/v1/financial-status/mappings` | **Secured** (`@finance_auth_required`) | Creates new `assetClassType` mappings. Used by **Config Mapping** Add form & Postman/scripts. | `modules/financial_status.py` |
+| `PATCH` | `/api/v1/financial-status/asset-classes/<int:asset_id>/status` | **Secured** (`@finance_auth_required`) | Soft-deletes or re-activates an `assetClassType`. Used by **Config Mapping** toggle buttons. | `modules/financial_status.py` |
+| `GET` | `/api/v1/prompts` | **Secured** (`@finance_auth_required`) | Lists saved reusable prompts. Used by Finance **Prompts** tab & Postman/scripts. | `modules/prompts.py` |
+| `POST` | `/api/v1/prompts` | **Secured** (`@finance_auth_required`) | Creates a new reusable prompt. Used by Finance **Prompts** tab & Postman/scripts. | `modules/prompts.py` |
+| `PUT` / `PATCH` | `/api/v1/prompts/<int:prompt_id>` | **Secured** (`@finance_auth_required`) | Updates an existing prompt. Used by Finance **Prompts** tab & Postman/scripts. | `modules/prompts.py` |
+| `DELETE` | `/api/v1/prompts/<int:prompt_id>` | **Secured** (`@finance_auth_required`) | Deletes a prompt by ID. Used by Finance **Prompts** tab & Postman/scripts. | `modules/prompts.py` |
 
 ---
 
@@ -71,6 +59,10 @@ All four Telegram variables below are required at startup **only when `TELGRAM_B
 | `SPRING_DATASOURCE_SAVIGS_URL` | For Financial Status | PostgreSQL connection URL (supports `postgresql://` or `jdbc:postgresql://`; `DATABASE_URL` also supported as fallback). | `jdbc:postgresql://localhost:5432/phone_dashboard` |
 | `SPRING_DATASOURCE_USERNAME` | For Financial Status | PostgreSQL username (optional if embedded in DSN). | `postgres` |
 | `SPRING_DATASOURCE_PASSWORD` | For Financial Status | PostgreSQL password (optional if embedded in DSN). | *(secret)* |
+| `FINANCE_USER` | For Finance Auth | Authorized username for `/login` and Finance Status Tracker routes. | `admin` |
+| `FINANCE_PASS_HASH` | For Finance Auth | Werkzeug password hash (`generate_password_hash`) verified via `check_password_hash`. | `pbkdf2:sha256:...` |
+| `FINANCE_API_TOKEN` | For Finance API Bearer Auth | Optional Bearer token for direct Postman/`curl`/script access to Finance APIs (`Authorization: Bearer <token>`). | *(secret)* |
+| `SECRET_KEY` | For Finance Auth | Flask session signing secret (loaded from `.env` or environment). | *(secret)* |
 
 > **Note**: `modules/torrents.py` uses the constant `/data/data/com.termux/files/usr/bin/transmission-remote` for web API torrent queries.
 
@@ -87,7 +79,7 @@ All four Telegram variables below are required at startup **only when `TELGRAM_B
 
 Protected by Google OAuth session or `X-API-Key` header (when `API_KEY` / `ALLOWED_USER_EMAIL` / `GOOGLE_CLIENT_ID` is configured):
 
-- `GET /api/alerts?page=1&page_size=10&sort_by=created_at&sort_order=desc` — Returns `{ "alerts": [...], "total_count", "page", "page_size", "total_pages" }`.
-- `POST /api/alerts` — Creates an alert (`alert_type`: `INFO` | `WARN` | `ERROR`, non-empty `alert_message`).
-- `DELETE /api/alerts/<id>` — Deletes a single alert (`404` if not found).
-- `DELETE /api/alerts` — Clears all alerts.
+- `GET /api/v1/alerts?page=1&page_size=10&sort_by=created_at&sort_order=desc` — Returns `{ "alerts": [...], "total_count", "page", "page_size", "total_pages" }`.
+- `POST /api/v1/alerts` — Creates an alert (`alert_type`: `INFO` | `WARN` | `ERROR`, non-empty `alert_message`).
+- `DELETE /api/v1/alerts/<id>` — Deletes a single alert (`404` if not found).
+- `DELETE /api/v1/alerts` — Clears all alerts.

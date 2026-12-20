@@ -1,6 +1,7 @@
 import os
 import importlib
 from flask import Flask, send_from_directory
+from modules.auth import init_auth
 
 app = Flask(__name__, static_folder="static")
 
@@ -12,6 +13,8 @@ for filename in sorted(os.listdir(MODULES_DIR)):
         mod = importlib.import_module(module_name)
         if hasattr(mod, "bp"):
             app.register_blueprint(mod.bp)
+
+init_auth(app)
 
 @app.get("/")
 def serve_ui():

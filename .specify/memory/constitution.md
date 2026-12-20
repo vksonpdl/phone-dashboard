@@ -1,8 +1,8 @@
 <!--
 Sync Impact Report:
-- Version change: 1.4.0 -> 1.5.0
+- Version change: 1.7.0 -> 1.8.0
 - Modified principles: N/A
-- Added sections: Core Principles (X. Telegram Actions Tab Synchronization)
+- Added sections: Core Principles (XIII. API Versioning Standard)
 - Removed sections: N/A
 - Follow-up TODOs: None
 -->
@@ -44,6 +44,19 @@ Whenever any application alert is triggered, the alerting workflow MUST automati
 ### X. Telegram Actions Tab Synchronization
 Any future addition, modification, or removal of Telegram bot commands, interactive menu actions, outbound alerts, or automated Telegram messages MUST also update the **Telegram Actions** tab in Patoli MotoHub-dashboard (`static/index.html`) in the same change so the in-app reference documentation remains synchronized with the implementation.
 
+### XI. Dashboard Access-Control Classification Check
+Every new dashboard, sub-dashboard, or module specification MUST explicitly evaluate and declare its access-control tier (`Login Required: Yes` or `Login Required: No`) upfront before planning or implementation begins:
+- **Public (`Login Required: No`)**: Read-only operational/system monitoring dashboards (e.g., core Patoli MotoHub server health, CPU/RAM metrics, Triggered Alerts, Telegram Actions) that do not expose personal financial records or destructive administrative controls. Must remain accessible without requiring login.
+- **Protected (`Login Required: Yes`)**: Dashboards or modules handling sensitive personal data (such as the Finance Status Tracker) or privileged state-changing operations MUST enforce `@login_required` on all UI routes and `/api/*` endpoints (returning HTTP `401` JSON for unauthenticated API calls and redirecting UI routes to `/login?next=...`), plus CSRF protection (`X-CSRFToken` / form token) on all mutating requests.
+
+### XII. New Dashboard Navigation & Telegram URL Registration
+Whenever any new dashboard, sub-dashboard, or top-level module is added to Patoli MotoHub, it MUST satisfy both of the following alongside Principle XI:
+1. **Shared Navigation Bar Inclusion**: The new dashboard MUST include the shared top navigation bar (`<nav class="global-nav">` + `/static/shared-nav.css`) and MUST be added as a navigation link across all existing dashboards (`static/index.html`, `static/finance-status.html`, and any subsequent dashboards) so every dashboard can navigate directly to every other dashboard.
+2. **Telegram Device Info Message URL Registration**: The new dashboard's direct URL/route (using the device's configured host/Tailscale/IP address and port) MUST be appended to the Telegram device info/status report message (`format_device_info()` in `modules/telegram_bot.py`) so all active dashboard links are immediately accessible from Telegram.
+
+### XIII. API Versioning Standard
+All current and future backend REST API endpoints across Patoli MotoHub MUST use explicit URL versioning under `/api/v1/<resource>` (never unversioned `/api/<resource>`). Whenever any endpoint is added or modified, `docs/api.md` MUST be updated in the same change to document its HTTP method, standardized `/api/v1/` path, access tier (`Public` vs. `Secured`), and usage locations.
+
 ## Technology & Architecture Constraints
 
 - **Language & Runtime**: Python 3.x.
@@ -66,4 +79,4 @@ Any future addition, modification, or removal of Telegram bot commands, interact
 - **Amendments**: Amendments require documented rationale, semantic version increments, and impact analysis via Sync Impact Reports.
 - **Compliance Review**: All code contributions, reviews, and architectural changes must verify compliance with these core principles and constraints, including confirming that project documentation has been reviewed and updated as needed.
 
-**Version**: 1.5.0 | **Ratified**: 2026-11-16 | **Last Amended**: 2026-12-19
+**Version**: 1.8.0 | **Ratified**: 2026-11-16 | **Last Amended**: 2026-12-19

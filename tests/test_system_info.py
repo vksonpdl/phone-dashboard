@@ -21,7 +21,7 @@ class TestSystemInfoPhoneIP(unittest.TestCase):
         self.assertIn("cpu_percent", device)
 
     def test_system_overview_endpoint(self):
-        response = self.client.get("/api/system")
+        response = self.client.get("/api/v1/system")
         self.assertEqual(response.status_code, 200)
         data = response.get_json()
         self.assertIn("cpu", data)
