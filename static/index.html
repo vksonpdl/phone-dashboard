@@ -373,6 +373,7 @@
         document.getElementById("dev-android").textContent = `Android ${data.device.android_version}`;
         document.getElementById("dev-kernel").textContent = data.device.kernel;
         document.getElementById("dev-uptime").textContent = data.device.uptime;
+        return data;
       },
 
       torrents: async () => {
@@ -763,11 +764,16 @@
       countdownRafId = requestAnimationFrame(updateCountdownBar);
     }
 
-    async function refreshMotoSummary() {
+    async function refreshMotoSummary(prefetchedSys = null) {
       try {
-        const sysRes = await fetch("/api/v1/system");
-        if (sysRes.ok) {
-          const sys = await sysRes.json();
+        let sys = prefetchedSys;
+        if (!sys) {
+          const sysRes = await fetch("/api/v1/system");
+          if (sysRes.ok) {
+            sys = await sysRes.json();
+          }
+        }
+        if (sys) {
           const cpuVal = sys.cpu && sys.cpu.percent !== null && sys.cpu.percent !== undefined ? `${sys.cpu.percent}%` : "N/A";
           const ramVal = sys.ram && sys.ram.percent !== undefined ? `${sys.ram.percent}%` : "N/A";
           const batLvl = sys.battery && sys.battery.level !== undefined ? `${sys.battery.level}%` : "N/A";
@@ -793,6 +799,17 @@
     async function refreshActiveTab() {
       if (refreshMs > 0) {
         cycleStartMs = performance.now();
+      }
+      if (activeTab === "system" && TAB_LOADERS.system) {
+        try {
+          const sysData = await TAB_LOADERS.system();
+          await refreshMotoSummary(sysData);
+          const now = new Date().toLocaleTimeString();
+          document.getElementById("last-updated").textContent = `Updated ${now}`;
+        } catch (err) {
+          console.error("Refresh failed:", err);
+        }
+        return;
       }
       refreshMotoSummary();
       if (TAB_LOADERS[activeTab]) {

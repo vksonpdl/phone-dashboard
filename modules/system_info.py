@@ -3,10 +3,27 @@ import platform
 import shutil
 import subprocess
 import socket
+import threading
 import time
 from flask import Blueprint, jsonify
 
 bp = Blueprint("system_info", __name__, url_prefix="/api/v1/system")
+
+_UNSET = object()
+_cpu_lock = threading.Lock()
+_cpu_prev_sample = None
+_cpu_last_percent = None
+_cpu_last_ts = 0.0
+_CPU_CACHE_TTL_SEC = 1.0
+
+
+def reset_cpu_cache():
+    """Reset cached /proc/stat CPU sampling state (used by tests)."""
+    global _cpu_prev_sample, _cpu_last_percent, _cpu_last_ts
+    with _cpu_lock:
+        _cpu_prev_sample = None
+        _cpu_last_percent = None
+        _cpu_last_ts = 0.0
 
 def _read_file(path, default="N/A"):
     try:
@@ -130,7 +147,7 @@ def get_phone_ip():
         "ipv6": ipv6 if ipv6 else "N/A"
     }
 
-def get_device():
+def get_device(cpu_percent=_UNSET):
     uptime_sec = 0
     try:
         uptime_sec = float(_read_file("/proc/uptime", "0").split()[0])
@@ -139,6 +156,8 @@ def get_device():
     hours = int(uptime_sec // 3600)
     mins = int((uptime_sec % 3600) // 60)
 
+    resolved_cpu = get_cpu_percent() if cpu_percent is _UNSET else cpu_percent
+
     return {
         "model": _getprop("ro.product.model", "Android Device"),
         "manufacturer": _getprop("ro.product.manufacturer", "Unknown"),
@@ -146,17 +165,18 @@ def get_device():
         "kernel": (os.uname().release if hasattr(os, "uname") else platform.release()).split("-")[0],
         "uptime": f"{hours}h {mins}m",
         "phone_ip": get_phone_ip(),
-        "cpu_percent": get_cpu_percent(),
+        "cpu_percent": resolved_cpu,
     }
 
 @bp.get("")
 def system_overview():
+    cpu_percent = get_cpu_percent()
     return jsonify({
-        "cpu": {"percent": get_cpu_percent()},
+        "cpu": {"percent": cpu_percent},
         "ram": get_ram(),
         "storage": get_storage(),
         "battery": get_battery(),
-        "device": get_device()
+        "device": get_device(cpu_percent=cpu_percent)
     })
 
 
@@ -174,18 +194,39 @@ def _read_proc_stat_cpu():
         return None
 
 
-def get_cpu_percent(sample_interval=0.1):
+def get_cpu_percent(sample_interval=1.0):
     """Return active CPU usage percentage from /proc/stat, or None if unavailable."""
-    first = _read_proc_stat_cpu()
-    if first is None:
-        return None
-    time.sleep(sample_interval)
-    second = _read_proc_stat_cpu()
-    if second is None:
-        return None
-    idle_delta = second[0] - first[0]
-    total_delta = second[1] - first[1]
-    if total_delta <= 0:
-        return 0.0
-    usage = (1.0 - (idle_delta / total_delta)) * 100.0
-    return round(max(0.0, min(100.0, usage)), 1)
+    global _cpu_prev_sample, _cpu_last_percent, _cpu_last_ts
+    with _cpu_lock:
+        now = time.monotonic()
+        if (
+            _cpu_last_percent is not None
+            and (now - _cpu_last_ts) < _CPU_CACHE_TTL_SEC
+        ):
+            return _cpu_last_percent
+
+        first = _read_proc_stat_cpu()
+        if first is None:
+            return None
+
+        if _cpu_prev_sample is not None and (now - _cpu_last_ts) >= 0.5:
+            idle_delta = first[0] - _cpu_prev_sample[0]
+            total_delta = first[1] - _cpu_prev_sample[1]
+            _cpu_prev_sample = first
+        else:
+            time.sleep(sample_interval)
+            second = _read_proc_stat_cpu()
+            if second is None:
+                return None
+            idle_delta = second[0] - first[0]
+            total_delta = second[1] - first[1]
+            _cpu_prev_sample = second
+
+        if total_delta <= 0:
+            usage = 0.0
+        else:
+            usage = round(max(0.0, min(100.0, (1.0 - (idle_delta / total_delta)) * 100.0)), 1)
+
+        _cpu_last_percent = usage
+        _cpu_last_ts = time.monotonic()
+        return usage
