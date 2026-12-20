@@ -34,7 +34,7 @@ sequenceDiagram
 ## Prerequisites
 
 - **Python**: Python 3.x
-- **Python Packages**: `flask`, `pyTelegramBotAPI` (`telebot`), and `psycopg[binary]` (for the PostgreSQL-backed Financial Status API)
+- **Python Packages**: `flask`, `Flask-Login`, `Flask-WTF`, `pyTelegramBotAPI` (`telebot`), `psycopg[binary]` (for the PostgreSQL-backed Financial Status API), `pyzipper` (for AES-256 encrypted Telegram DB backup ZIPs), and `requests` (see `requirements.txt`)
 - **Optional External Tools** (on target Android/Termux device):
   - `transmission-remote` (for torrent listing, file downloads, and Telegram torrent commands)
   - `pg_dump` (PostgreSQL client utility, for the Telegram **DB Backup** action)
@@ -44,7 +44,7 @@ sequenceDiagram
 
 1. **Install dependencies**:
    ```bash
-   pip install flask pyTelegramBotAPI "psycopg[binary]"
+   pip install -r requirements.txt
    ```
 
 2. **Set environment variables**:

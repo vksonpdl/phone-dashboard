@@ -5,7 +5,7 @@
   }
 
   async function financeFetch(url, options = {}) {
-    const opts = { ...options };
+    const opts = { credentials: "same-origin", ...options };
     const method = (opts.method || "GET").toUpperCase();
     if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
       const headers = new Headers(opts.headers || {});
@@ -21,6 +21,16 @@
       throw new Error("Authentication required");
     }
     return res;
+  }
+
+  async function parseJsonResponse(res) {
+    const text = await res.text();
+    if (!text) return {};
+    try {
+      return JSON.parse(text);
+    } catch (_) {
+      return { error: `Unexpected non-JSON response (HTTP ${res.status})` };
+    }
   }
 
   const state = {
@@ -42,6 +52,12 @@
     editingRecordId: null,
     prompts: [],
     editingPromptId: null,
+    gold: {
+      scheme: null,
+      entries: [],
+      totals: { count: 0, totalAmount: 0, totalWeightGrams: 0 },
+      editingEntryId: null,
+    },
   };
 
   const FUND_COLORS = {
@@ -91,14 +107,29 @@
   const updaterAddStatus = document.getElementById("updater-add-status");
   const updaterAddSubmit = document.getElementById("updater-add-submit");
   const updaterRecordsBody = document.getElementById("updater-records-body");
+  const updaterOpenAddModalBtn = document.getElementById("updater-open-add-modal-btn");
+  const updaterAddModal = document.getElementById("updater-add-modal");
+  const updaterAddCloseBtn = document.getElementById("updater-add-close-btn");
+  const updaterAddCancelBtn = document.getElementById("updater-add-cancel-btn");
+  const updaterModalBanner = document.getElementById("updater-modal-banner");
   const configRefreshBtn = document.getElementById("config-refresh-btn");
   const configStatusBanner = document.getElementById("config-status-banner");
+  const configOpenAddModalBtn = document.getElementById("config-open-add-modal-btn");
+  const configAddModal = document.getElementById("config-add-modal");
+  const configAddCloseBtn = document.getElementById("config-add-close-btn");
+  const configAddCancelBtn = document.getElementById("config-add-cancel-btn");
+  const configModalBanner = document.getElementById("config-modal-banner");
   const configAddForm = document.getElementById("config-add-form");
   const configAssetName = document.getElementById("config-asset-name");
   const configFundCheckboxes = document.getElementById("config-fund-checkboxes");
   const configMappingsBody = document.getElementById("config-mappings-body");
   const promptsRefreshBtn = document.getElementById("prompts-refresh-btn");
   const promptsStatusBanner = document.getElementById("prompts-status-banner");
+  const promptsOpenAddModalBtn = document.getElementById("prompts-open-add-modal-btn");
+  const promptsAddModal = document.getElementById("prompts-add-modal");
+  const promptsAddCloseBtn = document.getElementById("prompts-add-close-btn");
+  const promptsAddCancelBtn = document.getElementById("prompts-add-cancel-btn");
+  const promptsModalBanner = document.getElementById("prompts-modal-banner");
   const promptsAddForm = document.getElementById("prompts-add-form");
   const promptsAddTitle = document.getElementById("prompts-add-title");
   const promptsAddText = document.getElementById("prompts-add-text");
@@ -143,6 +174,42 @@
     });
   }
 
+  function setupModalDialog({ modal, openBtn, closeBtn, cancelBtn, onOpen, onReset }) {
+    const reset = () => {
+      if (typeof onReset === "function") onReset();
+    };
+    const open = () => {
+      reset();
+      if (modal) modal.classList.remove("hidden");
+      if (typeof onOpen === "function") onOpen();
+    };
+    const close = () => {
+      if (modal) modal.classList.add("hidden");
+      reset();
+    };
+
+    if (openBtn) openBtn.addEventListener("click", open);
+    if (closeBtn) closeBtn.addEventListener("click", close);
+    if (cancelBtn) cancelBtn.addEventListener("click", close);
+    if (modal) {
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) close();
+      });
+    }
+    document.addEventListener("keydown", (e) => {
+      if (
+        e.key === "Escape" &&
+        modal &&
+        !modal.classList.contains("hidden") &&
+        (!confirmModal || confirmModal.classList.contains("hidden"))
+      ) {
+        close();
+      }
+    });
+
+    return { open, close };
+  }
+
   function fmtCurrency(num) {
     if (num === null || num === undefined || Number.isNaN(num)) return "N/A";
     return Number(num).toLocaleString("en-IN");
@@ -162,6 +229,7 @@
   }
 
   function setBanner(el, type, message) {
+    if (!el) return;
     if (!message) {
       el.className = "banner hidden";
       el.textContent = "";
@@ -169,6 +237,10 @@
     }
     el.className = `banner ${type}`;
     el.textContent = message;
+  }
+
+  function clearBanner(el) {
+    setBanner(el, "", "");
   }
 
   function switchTab(targetTab) {
@@ -199,6 +271,8 @@
         renderConfigFundCheckboxes();
       }
       loadConfigMappings();
+    } else if (targetTab === "gold") {
+      loadGoldPurchase();
     } else if (targetTab === "prompts") {
       loadPrompts();
     }
@@ -1122,19 +1196,35 @@
 
   updaterRefreshBtn.addEventListener("click", loadUpdaterRecords);
 
+  const updaterModalCtrl = setupModalDialog({
+    modal: updaterAddModal,
+    openBtn: updaterOpenAddModalBtn,
+    closeBtn: updaterAddCloseBtn,
+    cancelBtn: updaterAddCancelBtn,
+    onOpen: () => {
+      syncUpdaterAddAssetOptions();
+      if (updaterAddFund) updaterAddFund.focus();
+    },
+    onReset: () => {
+      if (updaterAddStatus) updaterAddStatus.value = "";
+      clearBanner(updaterModalBanner);
+    },
+  });
+
   updaterAddForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    clearBanner(updaterModalBanner);
     const yearMonth = state.updaterPeriod || updaterPeriodSelect.value || currentYearMonth();
     const typeOfFund = updaterAddFund.value;
     const assetClassType = updaterAddAsset.value;
     const rawStatus = updaterAddStatus.value;
 
     if (!typeOfFund || !assetClassType) {
-      setBanner(addStatusBanner, "error", "Please select both Type of Fund and Asset Class / Type.");
+      setBanner(updaterModalBanner, "error", "Please select both Type of Fund and Asset Class / Type.");
       return;
     }
     if (rawStatus === "" || Number.isNaN(Number(rawStatus)) || !Number.isInteger(Number(rawStatus))) {
-      setBanner(addStatusBanner, "error", "Current Status must be a valid integer.");
+      setBanner(updaterModalBanner, "error", "Current Status must be a valid integer.");
       return;
     }
 
@@ -1155,7 +1245,7 @@
       },
     ];
 
-    setBanner(addStatusBanner, "info", "Adding financial status record...");
+    setBanner(updaterModalBanner, "info", "Adding financial status record...");
     try {
       const res = await financeFetch("/api/v1/financial-status", {
         method: "POST",
@@ -1165,22 +1255,22 @@
       const data = await res.json();
       if (!res.ok) {
         setBanner(
-          addStatusBanner,
+          updaterModalBanner,
           "error",
           `API Error (HTTP ${res.status}): ${data.error || "Submission failed"}`
         );
         return;
       }
+      updaterModalCtrl.close();
       setBanner(
         addStatusBanner,
         "success",
         `Success (HTTP ${res.status}): Added ${typeOfFund} / ${assetClassType} for ${yearMonth}.`
       );
-      updaterAddStatus.value = "";
       await loadUpdaterRecords();
       await loadSummary();
     } catch (err) {
-      setBanner(addStatusBanner, "error", `Network error: ${err.message}`);
+      setBanner(updaterModalBanner, "error", `Network error: ${err.message}`);
     }
   });
 
@@ -1305,23 +1395,43 @@
 
   configRefreshBtn.addEventListener("click", loadConfigMappings);
 
+  const configModalCtrl = setupModalDialog({
+    modal: configAddModal,
+    openBtn: configOpenAddModalBtn,
+    closeBtn: configAddCloseBtn,
+    cancelBtn: configAddCancelBtn,
+    onOpen: () => {
+      if (configAssetName) configAssetName.focus();
+    },
+    onReset: () => {
+      if (configAssetName) configAssetName.value = "";
+      if (configFundCheckboxes) {
+        configFundCheckboxes.querySelectorAll("input[type='checkbox']").forEach((cb) => {
+          cb.checked = false;
+        });
+      }
+      clearBanner(configModalBanner);
+    },
+  });
+
   configAddForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    clearBanner(configModalBanner);
     const assetClassType = configAssetName.value.trim();
     const typeOfFunds = [...configFundCheckboxes.querySelectorAll("input[type='checkbox']:checked")].map(
       (cb) => cb.value
     );
 
     if (!assetClassType) {
-      setBanner(configStatusBanner, "error", "Please enter an Asset Class / Type name.");
+      setBanner(configModalBanner, "error", "Please enter an Asset Class / Type name.");
       return;
     }
     if (typeOfFunds.length === 0) {
-      setBanner(configStatusBanner, "error", "Please select at least one Type of Fund.");
+      setBanner(configModalBanner, "error", "Please select at least one Type of Fund.");
       return;
     }
 
-    setBanner(configStatusBanner, "info", "Adding Asset Class / Type mapping...");
+    setBanner(configModalBanner, "info", "Adding Asset Class / Type mapping...");
     try {
       const res = await financeFetch("/api/v1/financial-status/mappings", {
         method: "POST",
@@ -1331,24 +1441,21 @@
       const data = await res.json();
       if (!res.ok) {
         setBanner(
-          configStatusBanner,
+          configModalBanner,
           "error",
           `API Error (HTTP ${res.status}): ${data.error || "Creation failed"}`
         );
         return;
       }
+      configModalCtrl.close();
       setBanner(
         configStatusBanner,
         "success",
         `Added '${assetClassType}' mapped to ${typeOfFunds.join(", ")}.`
       );
-      configAssetName.value = "";
-      configFundCheckboxes.querySelectorAll("input[type='checkbox']").forEach((cb) => {
-        cb.checked = false;
-      });
       await Promise.all([loadConfigMappings(), loadMappings(), loadLookups()]);
     } catch (err) {
-      setBanner(configStatusBanner, "error", `Network error: ${err.message}`);
+      setBanner(configModalBanner, "error", `Network error: ${err.message}`);
     }
   });
 
@@ -1588,13 +1695,29 @@
     promptsRefreshBtn.addEventListener("click", loadPrompts);
   }
 
+  const promptsModalCtrl = setupModalDialog({
+    modal: promptsAddModal,
+    openBtn: promptsOpenAddModalBtn,
+    closeBtn: promptsAddCloseBtn,
+    cancelBtn: promptsAddCancelBtn,
+    onOpen: () => {
+      if (promptsAddTitle) promptsAddTitle.focus();
+    },
+    onReset: () => {
+      if (promptsAddTitle) promptsAddTitle.value = "";
+      if (promptsAddText) promptsAddText.value = "";
+      clearBanner(promptsModalBanner);
+    },
+  });
+
   if (promptsAddForm) {
     promptsAddForm.addEventListener("submit", async (e) => {
       e.preventDefault();
+      clearBanner(promptsModalBanner);
       const title = promptsAddTitle.value.trim();
       const promptText = promptsAddText.value;
       if (!title || !promptText || !promptText.trim()) {
-        setBanner(promptsStatusBanner, "error", "Both Prompt Title and Prompt Content are required.");
+        setBanner(promptsModalBanner, "error", "Both Prompt Title and Prompt Content are required.");
         return;
       }
 
@@ -1606,7 +1729,7 @@
       });
       if (!confirmed) return;
 
-      setBanner(promptsStatusBanner, "info", "Saving prompt...");
+      setBanner(promptsModalBanner, "info", "Saving prompt...");
       try {
         const res = await financeFetch("/api/v1/prompts", {
           method: "POST",
@@ -1615,15 +1738,476 @@
         });
         const data = await res.json();
         if (!res.ok) {
-          setBanner(promptsStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Save failed"}`);
+          setBanner(promptsModalBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Save failed"}`);
           return;
         }
-        promptsAddTitle.value = "";
-        promptsAddText.value = "";
+        promptsModalCtrl.close();
         setBanner(promptsStatusBanner, "success", `Saved prompt '${data.title}'.`);
         await loadPrompts();
       } catch (err) {
-        setBanner(promptsStatusBanner, "error", `Network error: ${err.message}`);
+        setBanner(promptsModalBanner, "error", `Network error: ${err.message}`);
+      }
+    });
+  }
+
+  // --- Gold Purchase Tab ---
+  const goldStatusBanner = document.getElementById("gold-status-banner");
+  const goldRefreshBtn = document.getElementById("gold-refresh-btn");
+  const goldSchemeEditBtn = document.getElementById("gold-scheme-edit-btn");
+  const goldSchemeSaveBtn = document.getElementById("gold-scheme-save-btn");
+  const goldSchemeCancelBtn = document.getElementById("gold-scheme-cancel-btn");
+  const goldSchemeIdVal = document.getElementById("gold-scheme-id-val");
+  const goldSchemeLocVal = document.getElementById("gold-scheme-loc-val");
+  const goldSchemeCodeVal = document.getElementById("gold-scheme-code-val");
+  const goldSchemeDateVal = document.getElementById("gold-scheme-date-val");
+  const goldSchemeIdInput = document.getElementById("gold-scheme-id-input");
+  const goldSchemeLocInput = document.getElementById("gold-scheme-loc-input");
+  const goldSchemeCodeInput = document.getElementById("gold-scheme-code-input");
+  const goldSchemeDateInput = document.getElementById("gold-scheme-date-input");
+
+  const goldOpenAddModalBtn = document.getElementById("gold-open-add-modal-btn");
+  const goldAddModal = document.getElementById("gold-add-modal");
+  const goldAddCloseBtn = document.getElementById("gold-add-close-btn");
+  const goldAddCancelBtn = document.getElementById("gold-add-cancel-btn");
+  const goldModalBanner = document.getElementById("gold-modal-banner");
+  const goldAddForm = document.getElementById("gold-add-form");
+  const goldAddDate = document.getElementById("gold-add-date");
+  const goldAddAmount = document.getElementById("gold-add-amount");
+  const goldAddMode = document.getElementById("gold-add-mode");
+  const goldAddRate = document.getElementById("gold-add-rate");
+  const goldAddWeightPreview = document.getElementById("gold-add-weight-preview");
+  const goldAddStatus = document.getElementById("gold-add-status");
+  const goldEntriesBody = document.getElementById("gold-entries-body");
+  const goldEntriesFoot = document.getElementById("gold-entries-foot");
+
+  const GOLD_MODES = ["CASH", "CREDIT CARD", "UPI-PhonePe", "UPI-Google Pay"];
+  const GOLD_STATUSES = ["Confirmed", "Pending", "In-Progress"];
+
+  function computeAutoWeight(amountVal, rateVal) {
+    const amt = parseFloat(amountVal);
+    const rate = parseFloat(rateVal);
+    if (Number.isFinite(amt) && Number.isFinite(rate) && amt > 0 && rate > 0) {
+      return (amt / rate).toFixed(4);
+    }
+    return "";
+  }
+
+  function setGoldSchemeEditMode(editing) {
+    const vals = [goldSchemeIdVal, goldSchemeLocVal, goldSchemeCodeVal, goldSchemeDateVal];
+    const inputs = [goldSchemeIdInput, goldSchemeLocInput, goldSchemeCodeInput, goldSchemeDateInput];
+    vals.forEach((el) => el && el.classList.toggle("hidden", editing));
+    inputs.forEach((el) => el && el.classList.toggle("hidden", !editing));
+    if (goldSchemeEditBtn) goldSchemeEditBtn.classList.toggle("hidden", editing);
+    if (goldSchemeSaveBtn) goldSchemeSaveBtn.classList.toggle("hidden", !editing);
+    if (goldSchemeCancelBtn) goldSchemeCancelBtn.classList.toggle("hidden", !editing);
+  }
+
+  function renderGoldScheme() {
+    const s = state.gold.scheme || {};
+    if (goldSchemeIdVal) goldSchemeIdVal.textContent = s.schemeId || "--";
+    if (goldSchemeLocVal) goldSchemeLocVal.textContent = s.storeLocation || "--";
+    if (goldSchemeCodeVal) goldSchemeCodeVal.textContent = s.schemeCode || "--";
+    if (goldSchemeDateVal) goldSchemeDateVal.textContent = s.startDate || "--";
+
+    if (goldSchemeIdInput) goldSchemeIdInput.value = s.schemeId || "";
+    if (goldSchemeLocInput) goldSchemeLocInput.value = s.storeLocation || "";
+    if (goldSchemeCodeInput) goldSchemeCodeInput.value = s.schemeCode || "";
+    if (goldSchemeDateInput) goldSchemeDateInput.value = s.startDate || "";
+  }
+
+  function statusBadgeClass(status) {
+    if (status === "Confirmed") return "status-badge status-confirmed";
+    if (status === "Pending") return "status-badge status-pending";
+    return "status-badge status-in-progress";
+  }
+
+  function renderGoldEntries() {
+    if (!goldEntriesBody || !goldEntriesFoot) return;
+    goldEntriesBody.innerHTML = "";
+    goldEntriesFoot.innerHTML = "";
+
+    const entries = state.gold.entries || [];
+    if (entries.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 8;
+      td.className = "empty-msg";
+      td.textContent = "No gold purchase entries recorded yet.";
+      tr.appendChild(td);
+      goldEntriesBody.appendChild(tr);
+      return;
+    }
+
+    entries.forEach((entry, idx) => {
+      const tr = document.createElement("tr");
+      if (state.gold.editingEntryId === entry.id) {
+        let rowWeightManual = true;
+
+        const tdIdx = document.createElement("td");
+        tdIdx.textContent = String(idx + 1);
+
+        const tdDate = document.createElement("td");
+        const inDate = document.createElement("input");
+        inDate.type = "date";
+        inDate.value = entry.purchaseDate || "";
+        tdDate.appendChild(inDate);
+
+        const tdAmt = document.createElement("td");
+        tdAmt.className = "num";
+        const inAmt = document.createElement("input");
+        inAmt.type = "number";
+        inAmt.step = "0.01";
+        inAmt.min = "0.01";
+        inAmt.value = String(entry.purchaseAmount);
+        tdAmt.appendChild(inAmt);
+
+        const tdMode = document.createElement("td");
+        const selMode = document.createElement("select");
+        GOLD_MODES.forEach((m) => {
+          const opt = document.createElement("option");
+          opt.value = m;
+          opt.textContent = m;
+          if (m === entry.purchaseMode) opt.selected = true;
+          selMode.appendChild(opt);
+        });
+        tdMode.appendChild(selMode);
+
+        const tdRate = document.createElement("td");
+        tdRate.className = "num";
+        const inRate = document.createElement("input");
+        inRate.type = "number";
+        inRate.step = "0.01";
+        inRate.min = "0.01";
+        inRate.value = String(entry.goldRate);
+        tdRate.appendChild(inRate);
+
+        const tdWeight = document.createElement("td");
+        tdWeight.className = "num";
+        const weightSpan = document.createElement("span");
+        weightSpan.textContent = `${Number(entry.weightGrams).toFixed(4)} g`;
+        tdWeight.appendChild(weightSpan);
+
+        const recalcRowWeight = () => {
+          const w = computeAutoWeight(inAmt.value, inRate.value);
+          weightSpan.textContent = w ? `${w} g` : "0.0000 g";
+        };
+        inAmt.addEventListener("input", recalcRowWeight);
+        inRate.addEventListener("input", recalcRowWeight);
+
+        const tdStatus = document.createElement("td");
+        const selStatus = document.createElement("select");
+        GOLD_STATUSES.forEach((st) => {
+          const opt = document.createElement("option");
+          opt.value = st;
+          opt.textContent = st;
+          if (st === entry.paymentStatus) opt.selected = true;
+          selStatus.appendChild(opt);
+        });
+        tdStatus.appendChild(selStatus);
+
+        const tdAct = document.createElement("td");
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.className = "btn btn-sm btn-primary";
+        saveBtn.textContent = "Save";
+        saveBtn.addEventListener("click", async () => {
+          const payload = {
+            purchaseDate: inDate.value,
+            purchaseAmount: parseFloat(inAmt.value),
+            purchaseMode: selMode.value,
+            goldRate: parseFloat(inRate.value),
+            paymentStatus: selStatus.value,
+          };
+          if (!payload.purchaseDate || !(payload.purchaseAmount > 0) || !(payload.goldRate > 0)) {
+            setBanner(goldStatusBanner, "error", "Please enter a valid Purchase Date, Purchase Amount (> 0), and Gold Rate (> 0).");
+            return;
+          }
+          const confirmed = await requestConfirmation({
+            title: "Confirm Update Purchase",
+            message: `Save changes to gold purchase #${idx + 1} (${payload.purchaseDate})?`,
+            confirmText: "Confirm",
+            confirmClass: "btn btn-primary",
+          });
+          if (!confirmed) return;
+
+          setBanner(goldStatusBanner, "info", "Updating gold purchase...");
+          try {
+            const res = await financeFetch(`/api/v1/gold-purchase/entries/${entry.id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload),
+            });
+            const data = await parseJsonResponse(res);
+            if (!res.ok) {
+              setBanner(goldStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Update failed"}`);
+              return;
+            }
+            state.gold.editingEntryId = null;
+            setBanner(goldStatusBanner, "success", `Updated gold purchase #${idx + 1}.`);
+            await loadGoldPurchase();
+          } catch (err) {
+            setBanner(goldStatusBanner, "error", `Network error: ${err.message}`);
+          }
+        });
+
+        const cancelBtn = document.createElement("button");
+        cancelBtn.type = "button";
+        cancelBtn.className = "btn btn-sm";
+        cancelBtn.textContent = "Cancel";
+        cancelBtn.style.marginLeft = "6px";
+        cancelBtn.addEventListener("click", () => {
+          state.gold.editingEntryId = null;
+          renderGoldEntries();
+        });
+
+        tdAct.append(saveBtn, cancelBtn);
+        tr.append(tdIdx, tdDate, tdAmt, tdMode, tdRate, tdWeight, tdStatus, tdAct);
+        goldEntriesBody.appendChild(tr);
+        return;
+      }
+
+      const tdIdx = document.createElement("td");
+      tdIdx.textContent = String(idx + 1);
+
+      const tdDate = document.createElement("td");
+      tdDate.textContent = entry.purchaseDate;
+
+      const tdAmt = document.createElement("td");
+      tdAmt.className = "num";
+      tdAmt.textContent = Number(entry.purchaseAmount).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      const tdMode = document.createElement("td");
+      tdMode.textContent = entry.purchaseMode;
+
+      const tdRate = document.createElement("td");
+      tdRate.className = "num";
+      tdRate.textContent = Number(entry.goldRate).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+      const tdWeight = document.createElement("td");
+      tdWeight.className = "num";
+      tdWeight.textContent = `${Number(entry.weightGrams).toFixed(4)} g`;
+
+      const tdStatus = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = statusBadgeClass(entry.paymentStatus);
+      badge.textContent = entry.paymentStatus;
+      tdStatus.appendChild(badge);
+
+      const tdAct = document.createElement("td");
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-sm";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", () => {
+        state.gold.editingEntryId = entry.id;
+        renderGoldEntries();
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-sm btn-danger";
+      delBtn.textContent = "Delete";
+      delBtn.style.marginLeft = "6px";
+      delBtn.addEventListener("click", async () => {
+        const confirmed = await requestConfirmation({
+          title: "Confirm Delete Purchase",
+          message: `Delete gold purchase #${idx + 1} (${entry.purchaseDate}, ${Number(entry.weightGrams).toFixed(4)} g)?`,
+          confirmText: "Confirm",
+          confirmClass: "btn btn-danger",
+        });
+        if (!confirmed) return;
+
+        setBanner(goldStatusBanner, "info", "Deleting gold purchase...");
+        try {
+          const res = await financeFetch(`/api/v1/gold-purchase/entries/${entry.id}`, {
+            method: "DELETE",
+          });
+          const data = await parseJsonResponse(res);
+          if (!res.ok) {
+            setBanner(goldStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Delete failed"}`);
+            return;
+          }
+          setBanner(goldStatusBanner, "success", `Deleted gold purchase #${idx + 1}.`);
+          await loadGoldPurchase();
+        } catch (err) {
+          setBanner(goldStatusBanner, "error", `Network error: ${err.message}`);
+        }
+      });
+
+      tdAct.append(editBtn, delBtn);
+      tr.append(tdIdx, tdDate, tdAmt, tdMode, tdRate, tdWeight, tdStatus, tdAct);
+      goldEntriesBody.appendChild(tr);
+    });
+
+    const totals = state.gold.totals || {};
+    const footTr = document.createElement("tr");
+    footTr.className = "total-row";
+    footTr.innerHTML = `
+      <td colspan="2"><strong>Total (${entries.length})</strong></td>
+      <td class="num"><strong>${Number(totals.totalAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></td>
+      <td colspan="2"></td>
+      <td class="num"><strong>${Number(totals.totalWeightGrams || 0).toFixed(4)} g</strong></td>
+      <td colspan="2"></td>
+    `;
+    goldEntriesFoot.appendChild(footTr);
+  }
+
+  async function loadGoldPurchase() {
+    setBanner(goldStatusBanner, "info", "Loading gold purchase details...");
+    try {
+      const [schemeRes, entriesRes] = await Promise.all([
+        financeFetch("/api/v1/gold-purchase/scheme"),
+        financeFetch("/api/v1/gold-purchase/entries"),
+      ]);
+      const schemeData = await parseJsonResponse(schemeRes);
+      const entriesData = await parseJsonResponse(entriesRes);
+      if (!schemeRes.ok) {
+        setBanner(goldStatusBanner, "error", `API Error (HTTP ${schemeRes.status}): ${schemeData.error || "Failed to load scheme"}`);
+        return;
+      }
+      if (!entriesRes.ok) {
+        setBanner(goldStatusBanner, "error", `API Error (HTTP ${entriesRes.status}): ${entriesData.error || "Failed to load entries"}`);
+        return;
+      }
+      state.gold.scheme = schemeData;
+      state.gold.entries = Array.isArray(entriesData.items) ? entriesData.items : [];
+      state.gold.totals = entriesData.totals || { count: 0, totalAmount: 0, totalWeightGrams: 0 };
+      renderGoldScheme();
+      setGoldSchemeEditMode(false);
+      renderGoldEntries();
+      clearBanner(goldStatusBanner);
+    } catch (err) {
+      setBanner(goldStatusBanner, "error", `Network error: ${err.message}`);
+    }
+  }
+
+  if (goldRefreshBtn) {
+    goldRefreshBtn.addEventListener("click", loadGoldPurchase);
+  }
+  if (goldSchemeEditBtn) {
+    goldSchemeEditBtn.addEventListener("click", () => setGoldSchemeEditMode(true));
+  }
+  if (goldSchemeCancelBtn) {
+    goldSchemeCancelBtn.addEventListener("click", () => {
+      renderGoldScheme();
+      setGoldSchemeEditMode(false);
+    });
+  }
+  if (goldSchemeSaveBtn) {
+    goldSchemeSaveBtn.addEventListener("click", async () => {
+      const payload = {
+        schemeId: (goldSchemeIdInput ? goldSchemeIdInput.value : "").trim(),
+        storeLocation: (goldSchemeLocInput ? goldSchemeLocInput.value : "").trim(),
+        schemeCode: (goldSchemeCodeInput ? goldSchemeCodeInput.value : "").trim(),
+        startDate: goldSchemeDateInput ? goldSchemeDateInput.value : "",
+      };
+      if (!payload.schemeId || !payload.storeLocation || !payload.schemeCode || !payload.startDate) {
+        setBanner(goldStatusBanner, "error", "All Scheme Summary fields (Scheme ID, Store Location, Scheme Code, Start Date) are required.");
+        return;
+      }
+      const confirmed = await requestConfirmation({
+        title: "Confirm Scheme Summary Update",
+        message: `Save Scheme Summary for ${payload.schemeId} (${payload.storeLocation})?`,
+        confirmText: "Confirm",
+        confirmClass: "btn btn-primary",
+      });
+      if (!confirmed) return;
+
+      setBanner(goldStatusBanner, "info", "Saving scheme summary...");
+      try {
+        const res = await financeFetch("/api/v1/gold-purchase/scheme", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await parseJsonResponse(res);
+        if (!res.ok) {
+          setBanner(goldStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Save failed"}`);
+          return;
+        }
+        state.gold.scheme = data;
+        renderGoldScheme();
+        setGoldSchemeEditMode(false);
+        setBanner(goldStatusBanner, "success", "Saved Scheme Summary.");
+      } catch (err) {
+        setBanner(goldStatusBanner, "error", `Network error: ${err.message}`);
+      }
+    });
+  }
+
+  function syncAddWeightPreview() {
+    if (!goldAddWeightPreview || !goldAddAmount || !goldAddRate) return;
+    const w = computeAutoWeight(goldAddAmount.value, goldAddRate.value);
+    goldAddWeightPreview.textContent = w ? `${w} g` : "0.0000 g";
+  }
+
+  function resetGoldAddForm() {
+    if (goldAddForm) goldAddForm.reset();
+    clearBanner(goldModalBanner);
+    if (goldAddWeightPreview) goldAddWeightPreview.textContent = "0.0000 g";
+  }
+
+  const goldModalCtrl = setupModalDialog({
+    modal: goldAddModal,
+    openBtn: goldOpenAddModalBtn,
+    closeBtn: goldAddCloseBtn,
+    cancelBtn: goldAddCancelBtn,
+    onOpen: () => {
+      if (goldAddDate) goldAddDate.focus();
+    },
+    onReset: resetGoldAddForm,
+  });
+
+  if (goldAddAmount && goldAddRate) {
+    goldAddAmount.addEventListener("input", syncAddWeightPreview);
+    goldAddRate.addEventListener("input", syncAddWeightPreview);
+  }
+
+  if (goldAddForm) {
+    goldAddForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearBanner(goldModalBanner);
+      const payload = {
+        purchaseDate: goldAddDate.value,
+        purchaseAmount: parseFloat(goldAddAmount.value),
+        purchaseMode: goldAddMode.value,
+        goldRate: parseFloat(goldAddRate.value),
+        paymentStatus: goldAddStatus.value,
+      };
+      if (!payload.purchaseDate || !(payload.purchaseAmount > 0) || !(payload.goldRate > 0)) {
+        setBanner(
+          goldModalBanner,
+          "error",
+          "Please enter a valid Purchase Date, Purchase Amount (> 0), and Gold Rate (> 0)."
+        );
+        return;
+      }
+      const previewWeight = computeAutoWeight(payload.purchaseAmount, payload.goldRate) || "0.0000";
+      const confirmed = await requestConfirmation({
+        title: "Confirm Add Gold Purchase",
+        message: `Add gold purchase of ${payload.purchaseAmount} (${previewWeight} g) on ${payload.purchaseDate}?`,
+        confirmText: "Confirm",
+        confirmClass: "btn btn-primary",
+      });
+      if (!confirmed) return;
+
+      setBanner(goldModalBanner, "info", "Adding gold purchase...");
+      try {
+        const res = await financeFetch("/api/v1/gold-purchase/entries", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await parseJsonResponse(res);
+        if (!res.ok) {
+          setBanner(goldModalBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Create failed"}`);
+          return;
+        }
+        goldModalCtrl.close();
+        setBanner(goldStatusBanner, "success", `Added gold purchase (${Number(data.weightGrams).toFixed(4)} g).`);
+        await loadGoldPurchase();
+      } catch (err) {
+        setBanner(goldModalBanner, "error", `Network error: ${err.message}`);
       }
     });
   }

@@ -3,7 +3,11 @@ import os
 import shutil
 import subprocess
 import tempfile
-import zipfile
+
+try:
+    import pyzipper
+except ImportError:  # pragma: no cover - optional fallback handled at runtime
+    pyzipper = None
 
 import modules.financial_status as fs
 
@@ -159,8 +163,56 @@ def _build_restore_guide(zip_filename, dump_filename, metadata):
     )
 
 
+def _get_backup_encryption_password():
+    """Read and validate FINANCE_API_TOKEN used to encrypt the backup ZIP."""
+    password = os.environ.get("FINANCE_API_TOKEN", "").strip()
+    if not password:
+        raise DatabaseBackupError(
+            "FINANCE_API_TOKEN is not configured. Set FINANCE_API_TOKEN in the environment to encrypt DB backups."
+        )
+    return password
+
+
+def _create_encrypted_zip(zip_path, files, password):
+    """Create a password-protected ZIP archive; never falls back to unencrypted output."""
+    if pyzipper is not None:
+        with pyzipper.AESZipFile(
+            zip_path,
+            "w",
+            compression=pyzipper.ZIP_DEFLATED,
+            encryption=pyzipper.WZ_AES,
+        ) as zf:
+            zf.setpassword(password.encode("utf-8"))
+            for src_path, arcname in files:
+                zf.write(src_path, arcname=arcname)
+        return
+
+    seven_zip = shutil.which("7z") or shutil.which("7za")
+    if seven_zip:
+        cmd = [seven_zip, "a", "-tzip", f"-p{password}", "-mem=AES256", zip_path] + [
+            src for src, _ in files
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if proc.returncode != 0 or not os.path.exists(zip_path):
+            raise DatabaseBackupError("Failed to create encrypted backup ZIP with 7z.")
+        return
+
+    zip_bin = shutil.which("zip")
+    if zip_bin:
+        cmd = [zip_bin, "-j", "-P", password, zip_path] + [src for src, _ in files]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if proc.returncode != 0 or not os.path.exists(zip_path):
+            raise DatabaseBackupError("Failed to create encrypted backup ZIP with zip.")
+        return
+
+    raise DatabaseBackupError(
+        "ZIP encryption requires 'pyzipper' (or '7z'/'zip' in PATH). Install pyzipper and retry."
+    )
+
+
 def create_database_backup_zip(now=None):
-    """Create a timestamped ZIP containing PostgreSQL dump, summary, and restore guide."""
+    """Create an encrypted timestamped ZIP containing PostgreSQL dump, summary, and restore guide."""
+    password = _get_backup_encryption_password()
     now = now or datetime.datetime.now()
     stamp = now.strftime("%Y-%m-%d-%H-%M-%S")
     zip_filename = f"{stamp}.zip"
@@ -187,10 +239,15 @@ def create_database_backup_zip(now=None):
             fh.write(_build_restore_guide(zip_filename, dump_filename, metadata))
 
         zip_path = os.path.join(temp_dir, zip_filename)
-        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-            zf.write(dump_path, arcname=dump_filename)
-            zf.write(summary_path, arcname="backup_summary.txt")
-            zf.write(guide_path, arcname="restore_guide.txt")
+        _create_encrypted_zip(
+            zip_path,
+            [
+                (dump_path, dump_filename),
+                (summary_path, "backup_summary.txt"),
+                (guide_path, "restore_guide.txt"),
+            ],
+            password,
+        )
 
         size_bytes = os.path.getsize(zip_path)
         if size_bytes > TELEGRAM_MAX_DOCUMENT_BYTES:

@@ -31,6 +31,9 @@
     <button id="tab-btn-summary" class="tab-btn active" type="button" data-tab="summary" role="tab" aria-selected="true">
       Summary
     </button>
+    <button id="tab-btn-gold" class="tab-btn" type="button" data-tab="gold" role="tab" aria-selected="false">
+      Gold Purchase
+    </button>
     <button id="tab-btn-add" class="tab-btn" type="button" data-tab="add" role="tab" aria-selected="false">
       Finance Summary Updater
     </button>
@@ -129,7 +132,76 @@
     </div>
   </section>
 
-  <!-- Tab 2: Finance Summary Updater -->
+  <!-- Tab 2: Gold Purchase -->
+  <section id="tab-gold" class="tab-panel" role="tabpanel">
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <span class="subtitle">Manage your gold savings scheme summary and individual purchase entries</span>
+      </div>
+      <div class="toolbar-actions">
+        <button id="gold-open-add-modal-btn" class="btn btn-primary" type="button">+ Add Gold Purchase</button>
+        <button id="print-gold-btn" class="btn btn-print" type="button">Print</button>
+        <button id="gold-refresh-btn" class="btn" type="button">Refresh</button>
+      </div>
+    </div>
+
+    <div id="gold-status-banner" class="banner hidden"></div>
+
+    <div class="card gold-scheme-card">
+      <div class="gold-scheme-header">
+        <h2 class="section-title" style="margin:0;">Scheme Summary</h2>
+        <div class="gold-scheme-actions">
+          <button id="gold-scheme-edit-btn" class="btn btn-sm" type="button">Edit</button>
+          <button id="gold-scheme-save-btn" class="btn btn-sm btn-primary hidden" type="button">Save</button>
+          <button id="gold-scheme-cancel-btn" class="btn btn-sm hidden" type="button">Cancel</button>
+        </div>
+      </div>
+      <div class="gold-scheme-grid" id="gold-scheme-grid">
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">Scheme ID</span>
+          <span id="gold-scheme-id-val" class="gold-field-val">--</span>
+          <input id="gold-scheme-id-input" class="hidden" type="text" placeholder="e.g. GLD-2026-001" />
+        </div>
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">Store Location</span>
+          <span id="gold-scheme-loc-val" class="gold-field-val">--</span>
+          <input id="gold-scheme-loc-input" class="hidden" type="text" placeholder="e.g. Kochi MG Road" />
+        </div>
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">Scheme Code</span>
+          <span id="gold-scheme-code-val" class="gold-field-val">--</span>
+          <input id="gold-scheme-code-input" class="hidden" type="text" placeholder="e.g. SWARNA-11M" />
+        </div>
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">Start Date</span>
+          <span id="gold-scheme-date-val" class="gold-field-val">--</span>
+          <input id="gold-scheme-date-input" class="hidden" type="date" />
+        </div>
+      </div>
+    </div>
+
+    <h2 class="section-title">Gold Purchase Details</h2>
+    <div id="gold-entries-wrap" class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Purchase Date</th>
+            <th class="num">Purchase Amount</th>
+            <th>Purchase Mode</th>
+            <th class="num">Gold Rate (Per Gram)</th>
+            <th class="num">Weight (g)</th>
+            <th>Payment Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="gold-entries-body"></tbody>
+        <tfoot id="gold-entries-foot"></tfoot>
+      </table>
+    </div>
+  </section>
+
+  <!-- Tab 3: Finance Summary Updater -->
   <section id="tab-add" class="tab-panel" role="tabpanel">
     <div class="toolbar">
       <div class="toolbar-group">
@@ -137,6 +209,7 @@
         <select id="updater-period-select"></select>
       </div>
       <div class="toolbar-actions">
+        <button id="updater-open-add-modal-btn" class="btn btn-primary" type="button">+ Add New Record</button>
         <button id="print-updater-btn" class="btn btn-print" type="button">Print</button>
         <button id="updater-refresh-btn" class="btn" type="button">Refresh</button>
       </div>
@@ -156,28 +229,6 @@
         <tbody id="updater-allowed-mappings"></tbody>
       </table>
     </div>
-
-    <h2 class="section-title">Add New Record</h2>
-    <div id="updater-add-empty-msg" class="banner info hidden"></div>
-    <form id="updater-add-form" class="card updater-add-card">
-      <div class="updater-add-grid">
-        <div class="field-group">
-          <label for="updater-add-fund">Type of Fund</label>
-          <select id="updater-add-fund" required></select>
-        </div>
-        <div class="field-group">
-          <label for="updater-add-asset">Asset Class / Type</label>
-          <select id="updater-add-asset" required></select>
-        </div>
-        <div class="field-group">
-          <label for="updater-add-status">Current Status</label>
-          <input id="updater-add-status" type="number" step="1" placeholder="e.g. 150000 or -50000" required />
-        </div>
-        <div class="field-group field-submit">
-          <button id="updater-add-submit" class="btn btn-primary" type="submit">+ Add Record</button>
-        </div>
-      </div>
-    </form>
 
     <h2 class="section-title">Records for Selected Period</h2>
     <div class="table-wrap">
@@ -200,25 +251,13 @@
     <div class="toolbar">
       <h2 class="section-title" style="margin:0">Configure Fund &amp; Asset Class Mappings</h2>
       <div class="toolbar-actions">
+        <button id="config-open-add-modal-btn" class="btn btn-primary" type="button">+ Add Asset Class / Type</button>
         <button id="print-config-btn" class="btn btn-print" type="button">Print</button>
         <button id="config-refresh-btn" class="btn" type="button">Refresh</button>
       </div>
     </div>
 
     <div id="config-status-banner" class="banner hidden"></div>
-
-    <h2 class="section-title">Add Asset Class / Type (One-to-Many)</h2>
-    <form id="config-add-form" class="card updater-add-card">
-      <div class="field-group" style="margin-bottom:12px">
-        <label for="config-asset-name">New Asset Class / Type Name</label>
-        <input id="config-asset-name" type="text" placeholder="e.g. PPF, Sovereign Gold Bond" required />
-      </div>
-      <div class="field-group" style="margin-bottom:12px">
-        <label>Map to Type of Fund (select one or more)</label>
-        <div id="config-fund-checkboxes" class="checkbox-group"></div>
-      </div>
-      <button id="config-add-submit" class="btn btn-primary" type="submit">+ Add Asset Class / Type</button>
-    </form>
 
     <h2 class="section-title">Configured Mappings</h2>
     <div class="table-wrap">
@@ -241,6 +280,7 @@
     <div class="toolbar">
       <h2 class="section-title" style="margin:0">Reusable Prompts</h2>
       <div class="toolbar-actions">
+        <button id="prompts-open-add-modal-btn" class="btn btn-primary" type="button">+ Add New Prompt</button>
         <button id="print-prompts-btn" class="btn btn-print" type="button">Print</button>
         <button id="prompts-refresh-btn" class="btn" type="button">Refresh</button>
       </div>
@@ -248,22 +288,139 @@
 
     <div id="prompts-status-banner" class="banner hidden"></div>
 
-    <h2 class="section-title">Add New Prompt</h2>
-    <form id="prompts-add-form" class="card updater-add-card">
-      <div class="field-group" style="margin-bottom:12px">
-        <label for="prompts-add-title">Prompt Title</label>
-        <input id="prompts-add-title" type="text" placeholder="e.g. Groww AI Mutual Fund Prompt" required />
-      </div>
-      <div class="field-group" style="margin-bottom:12px">
-        <label for="prompts-add-text">Prompt Content</label>
-        <textarea id="prompts-add-text" class="prompt-textarea" rows="6" placeholder="Type multi-line prompt with newlines and bullet points..." required></textarea>
-      </div>
-      <button id="prompts-add-submit" class="btn btn-primary" type="submit">+ Add Prompt</button>
-    </form>
-
     <h2 class="section-title">Saved Prompts</h2>
     <div id="prompts-list" class="prompts-list"></div>
   </section>
+
+  <div id="prompts-add-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="prompts-add-modal-title">
+    <div class="modal-dialog card creation-modal-dialog">
+      <div class="modal-header">
+        <h3 id="prompts-add-modal-title" class="modal-title" style="margin:0;">Add New Prompt</h3>
+        <button id="prompts-add-close-btn" class="modal-close-btn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="prompts-modal-banner" class="banner hidden"></div>
+      <form id="prompts-add-form" novalidate>
+        <div class="field-group" style="margin-bottom:12px">
+          <label for="prompts-add-title">Prompt Title</label>
+          <input id="prompts-add-title" type="text" placeholder="e.g. Groww AI Mutual Fund Prompt" required />
+        </div>
+        <div class="field-group" style="margin-bottom:12px">
+          <label for="prompts-add-text">Prompt Content</label>
+          <textarea id="prompts-add-text" class="prompt-textarea" rows="6" placeholder="Type multi-line prompt with newlines and bullet points..." required></textarea>
+        </div>
+        <div class="modal-actions" style="margin-top:16px;">
+          <button id="prompts-add-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="prompts-add-submit" class="btn btn-primary" type="submit">+ Add Prompt</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="gold-add-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gold-add-modal-title">
+    <div class="modal-dialog card gold-add-modal-dialog">
+      <div class="modal-header">
+        <h3 id="gold-add-modal-title" class="modal-title" style="margin:0;">Add Gold Purchase</h3>
+        <button id="gold-add-close-btn" class="modal-close-btn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="gold-modal-banner" class="banner hidden"></div>
+      <form id="gold-add-form" novalidate>
+        <div class="updater-form-grid gold-form-grid">
+          <div class="field-group">
+            <label for="gold-add-date">Purchase Date</label>
+            <input id="gold-add-date" type="date" required />
+          </div>
+          <div class="field-group">
+            <label for="gold-add-amount">Purchase Amount</label>
+            <input id="gold-add-amount" type="number" step="0.01" min="0.01" placeholder="e.g. 5000" required />
+          </div>
+          <div class="field-group">
+            <label for="gold-add-mode">Purchase Mode</label>
+            <select id="gold-add-mode" required>
+              <option value="CASH">CASH</option>
+              <option value="CREDIT CARD">CREDIT CARD</option>
+              <option value="UPI-PhonePe">UPI-PhonePe</option>
+              <option value="UPI-Google Pay">UPI-Google Pay</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="gold-add-rate">Gold Rate (Per Gram)</label>
+            <input id="gold-add-rate" type="number" step="0.01" min="0.01" placeholder="e.g. 7200" required />
+          </div>
+          <div class="field-group">
+            <label>Weight (g) <span class="gold-field-hint">(Auto-calculated)</span></label>
+            <div id="gold-add-weight-preview" class="gold-weight-preview" aria-live="polite">0.0000 g</div>
+          </div>
+          <div class="field-group">
+            <label for="gold-add-status">Payment Status</label>
+            <select id="gold-add-status" required>
+              <option value="Confirmed">Confirmed</option>
+              <option value="Pending">Pending</option>
+              <option value="In-Progress">In-Progress</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-actions" style="margin-top:16px;">
+          <button id="gold-add-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="gold-add-submit" class="btn btn-primary" type="submit">+ Add Purchase</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="updater-add-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="updater-add-modal-title">
+    <div class="modal-dialog card creation-modal-dialog">
+      <div class="modal-header">
+        <h3 id="updater-add-modal-title" class="modal-title" style="margin:0;">Add New Record</h3>
+        <button id="updater-add-close-btn" class="modal-close-btn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="updater-modal-banner" class="banner hidden"></div>
+      <div id="updater-add-empty-msg" class="banner info hidden"></div>
+      <form id="updater-add-form" novalidate>
+        <div class="updater-add-grid">
+          <div class="field-group">
+            <label for="updater-add-fund">Type of Fund</label>
+            <select id="updater-add-fund" required></select>
+          </div>
+          <div class="field-group">
+            <label for="updater-add-asset">Asset Class / Type</label>
+            <select id="updater-add-asset" required></select>
+          </div>
+          <div class="field-group">
+            <label for="updater-add-status">Current Status</label>
+            <input id="updater-add-status" type="number" step="1" placeholder="e.g. 150000 or -50000" required />
+          </div>
+        </div>
+        <div class="modal-actions" style="margin-top:16px;">
+          <button id="updater-add-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="updater-add-submit" class="btn btn-primary" type="submit">+ Add Record</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="config-add-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="config-add-modal-title">
+    <div class="modal-dialog card creation-modal-dialog">
+      <div class="modal-header">
+        <h3 id="config-add-modal-title" class="modal-title" style="margin:0;">Add Asset Class / Type (One-to-Many)</h3>
+        <button id="config-add-close-btn" class="modal-close-btn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="config-modal-banner" class="banner hidden"></div>
+      <form id="config-add-form" novalidate>
+        <div class="field-group" style="margin-bottom:12px">
+          <label for="config-asset-name">New Asset Class / Type Name</label>
+          <input id="config-asset-name" type="text" placeholder="e.g. PPF, Sovereign Gold Bond" required />
+        </div>
+        <div class="field-group" style="margin-bottom:12px">
+          <label>Map to Type of Fund (select one or more)</label>
+          <div id="config-fund-checkboxes" class="checkbox-group"></div>
+        </div>
+        <div class="modal-actions" style="margin-top:16px;">
+          <button id="config-add-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="config-add-submit" class="btn btn-primary" type="submit">+ Add Asset Class / Type</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <div id="updater-confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="updater-confirm-title">
     <div class="modal-dialog card">
