@@ -42,6 +42,12 @@ All backend APIs are standardized under `/api/v1/`.
 | `POST` | `/api/v1/prompts` | **Secured** (`@finance_auth_required`) | Creates a new reusable prompt. Used by Finance **Prompts** tab & Postman/scripts. | `modules/prompts.py` |
 | `PUT` / `PATCH` | `/api/v1/prompts/<int:prompt_id>` | **Secured** (`@finance_auth_required`) | Updates an existing prompt. Used by Finance **Prompts** tab & Postman/scripts. | `modules/prompts.py` |
 | `DELETE` | `/api/v1/prompts/<int:prompt_id>` | **Secured** (`@finance_auth_required`) | Deletes a prompt by ID. Used by Finance **Prompts** tab & Postman/scripts. | `modules/prompts.py` |
+| `GET` | `/api/v1/gold-purchase/scheme` | **Secured** (`@finance_auth_required`) | Retrieves the Gold Purchase Scheme Summary (`schemeId`, `storeLocation`, `schemeCode`, `startDate`). Used by **Gold Purchase** tab & Postman/scripts. | `modules/gold_purchase.py` |
+| `PUT` | `/api/v1/gold-purchase/scheme` | **Secured** (`@finance_auth_required`) | Upserts the Gold Purchase Scheme Summary. Used by **Gold Purchase** Scheme Summary inline Save & Postman/scripts. | `modules/gold_purchase.py` |
+| `GET` | `/api/v1/gold-purchase/entries` | **Secured** (`@finance_auth_required`) | Lists all Gold Purchase entries and totals. Used by **Gold Purchase** tab & Postman/scripts. | `modules/gold_purchase.py` |
+| `POST` | `/api/v1/gold-purchase/entries` | **Secured** (`@finance_auth_required`) | Creates a Gold Purchase entry (authoritatively computes `weightGrams = round(purchaseAmount / goldRate, 4)` on the server). Used by **Gold Purchase** Add modal & Postman/scripts. | `modules/gold_purchase.py` |
+| `PUT` | `/api/v1/gold-purchase/entries/<int:entry_id>` | **Secured** (`@finance_auth_required`) | Updates a Gold Purchase entry by ID and recalculates `weightGrams` on the server. Used by **Gold Purchase** inline Edit & Postman/scripts. | `modules/gold_purchase.py` |
+| `DELETE` | `/api/v1/gold-purchase/entries/<int:entry_id>` | **Secured** (`@finance_auth_required`) | Deletes a Gold Purchase entry by ID. Used by **Gold Purchase** row Delete & Postman/scripts. | `modules/gold_purchase.py` |
 
 ---
 

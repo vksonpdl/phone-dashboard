@@ -349,7 +349,14 @@ def handle_device_info(message):
 def handle_db_backup(message):
     if not is_authorized(message):
         return
-    bot.send_message(message.chat.id, "🗄️ Generating PostgreSQL database backup...")
+    if not os.environ.get("FINANCE_API_TOKEN", "").strip():
+        bot.send_message(
+            message.chat.id,
+            "❌ DB Backup failed:\nFINANCE_API_TOKEN is not configured. Set FINANCE_API_TOKEN in the environment to encrypt DB backups.",
+            reply_markup=main_menu_keyboard(),
+        )
+        return
+    bot.send_message(message.chat.id, "🗄️ Generating encrypted PostgreSQL database backup...")
     temp_dir = None
     try:
         backup = create_database_backup_zip()
@@ -358,7 +365,7 @@ def handle_db_backup(message):
             bot.send_document(
                 message.chat.id,
                 doc,
-                caption=f"✅ PostgreSQL backup `{backup['zip_name']}`",
+                caption=f"✅ Encrypted PostgreSQL backup `{backup['zip_name']}` (encrypted with `FINANCE_API_TOKEN`).",
                 parse_mode="Markdown",
                 reply_markup=main_menu_keyboard(),
             )

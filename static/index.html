@@ -221,8 +221,8 @@
             </tr>
             <tr>
               <td><code>/dbbackup</code> or <strong>DB Backup</strong></td>
-              <td>Generates a PostgreSQL plain-SQL dump, <code>backup_summary.txt</code>, and <code>restore_guide.txt</code> ZIP (&le; 50 MB).</td>
-              <td>ZIP document attachment with filename caption (or failure message).</td>
+              <td>Generates an AES-256 encrypted ZIP (password: <code>FINANCE_API_TOKEN</code>) containing PostgreSQL plain-SQL dump, <code>backup_summary.txt</code>, and <code>restore_guide.txt</code> (&le; 50 MB). Aborts safely if <code>FINANCE_API_TOKEN</code> is unset.</td>
+              <td>Encrypted ZIP document attachment noting <code>FINANCE_API_TOKEN</code> encryption (or failure message if unconfigured/oversized).</td>
             </tr>
           </tbody>
         </table>
