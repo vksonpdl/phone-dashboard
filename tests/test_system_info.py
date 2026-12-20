@@ -1,6 +1,8 @@
 import unittest
+from unittest.mock import patch
 from app import app as flask_app
-from modules.system_info import get_phone_ip, get_device
+import modules.system_info as sys_info
+from modules.system_info import get_phone_ip, get_device, get_cpu_percent, reset_cpu_cache
 
 class TestSystemInfoPhoneIP(unittest.TestCase):
     def setUp(self):
@@ -49,7 +51,29 @@ class TestSystemInfoPhoneIP(unittest.TestCase):
         self.assertIn('id="storage-used"', html)
         self.assertIn('id="storage-avail"', html)
         self.assertIn('id="storage-total"', html)
+        self.assertIn("System Data" if False else "Internal Storage", html)
         self.assertNotIn("System Data", html)
+        self.assertIn("refreshMotoSummary(sysData)", html)
+
+    def test_cpu_percent_consistency_across_system_overview_and_cache(self):
+        reset_cpu_cache()
+        samples = iter([(100, 1000), (175, 1100)])
+        with patch.object(sys_info, "_read_proc_stat_cpu", side_effect=lambda: next(samples)), patch.object(
+            sys_info.time, "sleep", return_value=None
+        ):
+            pct = get_cpu_percent()
+            self.assertEqual(pct, 25.0)
+            # Subsequent call within cache TTL returns identical value without re-sampling
+            self.assertEqual(get_cpu_percent(), 25.0)
+
+        reset_cpu_cache()
+        with patch.object(sys_info, "get_cpu_percent", return_value=42.5) as mock_cpu:
+            resp = self.client.get("/api/v1/system")
+            self.assertEqual(resp.status_code, 200)
+            data = resp.get_json()
+            self.assertEqual(data["cpu"]["percent"], 42.5)
+            self.assertEqual(data["device"]["cpu_percent"], 42.5)
+            mock_cpu.assert_called_once()
 
 if __name__ == "__main__":
     unittest.main()
