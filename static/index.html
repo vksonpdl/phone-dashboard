@@ -3,34 +3,62 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Patoli MotoHub-dashboard</title>
+  <title>🖥️ | Patoli MotoHub</title>
   <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/shared-nav.css" />
 </head>
 <body>
+  <nav class="global-nav" aria-label="Dashboards">
+    <a class="global-nav-link active" href="/" aria-current="page">🖥️ | Patoli MotoHub</a>
+    <a class="global-nav-link" href="/finance-status">💰 | Finance Status Tracker</a>
+  </nav>
   <header>
-    <h1>Patoli MotoHub-dashboard</h1>
+    <h1>🖥️ | Patoli MotoHub</h1>
     <div class="controls">
       <span id="last-updated">Updating...</span>
       <label for="refresh-select">Auto-refresh:</label>
       <select id="refresh-select">
         <option value="5000">5s</option>
-        <option value="10000" selected>10s</option>
-        <option value="30000">30s</option>
+        <option value="10000">10s</option>
+        <option value="30000" selected>30s</option>
         <option value="60000">60s</option>
         <option value="0">Off</option>
       </select>
       <button id="refresh-now">↻</button>
       <button id="theme-toggle-btn" class="btn" type="button" title="Toggle Dark/Light Mode">🌙 Dark</button>
     </div>
+    <div id="refresh-progress-track" class="refresh-progress-track" aria-hidden="true">
+      <div id="refresh-progress-bar" class="refresh-progress-bar"></div>
+    </div>
   </header>
+
+  <!-- Top-Level Summary Strip -->
+  <section id="moto-summary-cards" class="summary-cards" aria-label="System Summary">
+    <div class="summary-card">
+      <div class="summary-label">Server Status</div>
+      <div class="summary-value" id="sum-server-status">Online</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-label">CPU &amp; RAM</div>
+      <div class="summary-value" id="sum-cpu-ram">--</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-label">Battery</div>
+      <div class="summary-value" id="sum-battery">--</div>
+    </div>
+    <div class="summary-card">
+      <div class="summary-label">Triggered Alerts</div>
+      <div class="summary-value" id="sum-alerts-count">--</div>
+    </div>
+  </section>
 
   <!-- Navigation Tabs (Add new tab buttons here) -->
   <nav class="tabs">
     <button class="tab-btn active" data-tab="system">System Overview</button>
     <button class="tab-btn" data-tab="torrents">Torrent Status</button>
     <button class="tab-btn" data-tab="wifi">Wi-Fi Dashboard</button>
-    <button class="tab-btn" data-tab="alerts">Alerts</button>
     <button class="tab-btn" data-tab="telegram-actions">Telegram Actions</button>
+    <button class="tab-btn" data-tab="alerts">Triggered Alerts</button>
   </nav>
 
   <!-- TAB 1: System Overview -->
@@ -117,56 +145,8 @@
     </div>
   </section>
 
-  <!-- TAB 4: Alerts -->
+  <!-- TAB 5: Triggered Alerts -->
   <section id="tab-alerts" class="tab-panel">
-    <div id="configured-alert-rules" class="card rules-card">
-      <h2>Configured Alert Rules</h2>
-      <div class="table-scroll">
-        <table class="wifi-table rules-table">
-          <thead>
-            <tr>
-              <th>Alert Name</th>
-              <th>Alert Type</th>
-              <th>Trigger Condition / Threshold</th>
-              <th>Action Taken</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Low Battery Warning</td>
-              <td><span class="alert-badge badge-warn">WARN</span></td>
-              <td>Battery &lt; 35%</td>
-              <td>DB + Telegram (warns of shutdown at 25%)</td>
-            </tr>
-            <tr>
-              <td>Low Battery Critical</td>
-              <td><span class="alert-badge badge-error">ERROR</span></td>
-              <td>Battery &lt; 25%</td>
-              <td>DB + Telegram + Auto-Shutdown</td>
-            </tr>
-            <tr>
-              <td>High Temperature</td>
-              <td><span class="alert-badge badge-error">ERROR</span></td>
-              <td>Battery / Device Temp &gt;= 45°C</td>
-              <td>DB + Telegram + Auto-Restart</td>
-            </tr>
-            <tr>
-              <td>CPU / Memory Warning</td>
-              <td><span class="alert-badge badge-warn">WARN</span></td>
-              <td>CPU or RAM &gt; 80%</td>
-              <td>DB + Telegram (warns of auto-restart &gt; 93%, no restart)</td>
-            </tr>
-            <tr>
-              <td>CPU / Memory Critical</td>
-              <td><span class="alert-badge badge-error">ERROR</span></td>
-              <td>CPU or RAM &gt; 93%</td>
-              <td>DB + Telegram + Auto-Restart</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </div>
-
     <div class="card">
       <div class="alerts-header">
         <h2>System &amp; Application Alerts</h2>
@@ -325,13 +305,15 @@
 
   <script>
     let activeTab = "system";
-    let refreshMs = 10000;
+    let refreshMs = 30000;
     let timerId = null;
+    let cycleStartMs = 0;
+    let countdownRafId = null;
 
     // 1. Modular Tab Data Loaders (Register new tab fetchers here)
     const TAB_LOADERS = {
       system: async () => {
-        const res = await fetch("/api/system");
+        const res = await fetch("/api/v1/system");
         const data = await res.json();
 
         // CPU Usage
@@ -394,7 +376,7 @@
       },
 
       torrents: async () => {
-        const res = await fetch("/api/torrents");
+        const res = await fetch("/api/v1/torrents");
         const data = await res.json();
         const box = document.getElementById("torrent-output");
         if (!data.ok) {
@@ -443,7 +425,7 @@
               fileList.textContent = "Loading completed files...";
               fileList.hidden = false;
               try {
-                const filesResponse = await fetch(`/api/torrents/${encodeURIComponent(item.id)}/files`);
+                const filesResponse = await fetch(`/api/v1/torrents/${encodeURIComponent(item.id)}/files`);
                 const filesData = await filesResponse.json();
                 if (!filesResponse.ok || !filesData.ok) {
                   throw new Error(filesData.error || "Unable to list downloaded files");
@@ -481,7 +463,7 @@
       },
 
       wifi: async () => {
-        const res = await fetch("/api/wifi");
+        const res = await fetch("/api/v1/wifi");
         const data = await res.json();
         const wifi = data.wifi || {};
 
@@ -676,7 +658,7 @@
             "Delete Alert",
             `Are you sure you want to delete alert #${alert.id}?`,
             async () => {
-              const res = await fetch(`/api/alerts/${alert.id}`, { method: "DELETE" });
+              const res = await fetch(`/api/v1/alerts/${alert.id}`, { method: "DELETE" });
               if (!res.ok) {
                 const err = await res.json().catch(() => ({}));
                 showAlertsError(err.error || "Failed to delete alert");
@@ -708,7 +690,7 @@
         sort_order: alertsState.sortOrder
       });
 
-      const res = await fetch(`/api/alerts?${params.toString()}`);
+      const res = await fetch(`/api/v1/alerts?${params.toString()}`);
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         showAlertsError(err.error || `Failed to load alerts (${res.status})`);
@@ -754,7 +736,7 @@
         "Clear All Alerts",
         "Are you sure you want to permanently delete all alerts?",
         async () => {
-          const res = await fetch("/api/alerts", { method: "DELETE" });
+          const res = await fetch("/api/v1/alerts", { method: "DELETE" });
           if (!res.ok) {
             const err = await res.json().catch(() => ({}));
             showAlertsError(err.error || "Failed to clear alerts");
@@ -767,7 +749,52 @@
     });
 
     // 2. Refresh Engine (Applies globally to whichever tab is active)
+    function updateCountdownBar() {
+      const bar = document.getElementById("refresh-progress-bar");
+      if (!bar) return;
+      if (refreshMs <= 0) {
+        bar.style.width = "0%";
+        countdownRafId = null;
+        return;
+      }
+      const elapsed = performance.now() - cycleStartMs;
+      const remainingPct = Math.max(0, Math.min(100, 100 * (1 - elapsed / refreshMs)));
+      bar.style.width = `${remainingPct}%`;
+      countdownRafId = requestAnimationFrame(updateCountdownBar);
+    }
+
+    async function refreshMotoSummary() {
+      try {
+        const sysRes = await fetch("/api/v1/system");
+        if (sysRes.ok) {
+          const sys = await sysRes.json();
+          const cpuVal = sys.cpu && sys.cpu.percent !== null && sys.cpu.percent !== undefined ? `${sys.cpu.percent}%` : "N/A";
+          const ramVal = sys.ram && sys.ram.percent !== undefined ? `${sys.ram.percent}%` : "N/A";
+          const batLvl = sys.battery && sys.battery.level !== undefined ? `${sys.battery.level}%` : "N/A";
+          const batSt = sys.battery && sys.battery.status ? sys.battery.status : "";
+          document.getElementById("sum-server-status").textContent = "Online";
+          document.getElementById("sum-cpu-ram").textContent = `${cpuVal} / ${ramVal}`;
+          document.getElementById("sum-battery").textContent = batSt ? `${batLvl} (${batSt})` : batLvl;
+        }
+      } catch (_) {}
+      try {
+        const alertsRes = await fetch("/api/v1/alerts?page=1&page_size=1");
+        if (alertsRes.ok) {
+          const alertsData = await alertsRes.json();
+          document.getElementById("sum-alerts-count").textContent = String(alertsData.total_count ?? "--");
+        } else {
+          document.getElementById("sum-alerts-count").textContent = "--";
+        }
+      } catch (_) {
+        document.getElementById("sum-alerts-count").textContent = "--";
+      }
+    }
+
     async function refreshActiveTab() {
+      if (refreshMs > 0) {
+        cycleStartMs = performance.now();
+      }
+      refreshMotoSummary();
       if (TAB_LOADERS[activeTab]) {
         try {
           await TAB_LOADERS[activeTab]();
@@ -781,8 +808,17 @@
 
     function resetTimer() {
       if (timerId) clearInterval(timerId);
+      timerId = null;
+      if (countdownRafId) cancelAnimationFrame(countdownRafId);
+      countdownRafId = null;
+      const bar = document.getElementById("refresh-progress-bar");
       if (refreshMs > 0) {
+        cycleStartMs = performance.now();
+        if (bar) bar.style.width = "100%";
         timerId = setInterval(refreshActiveTab, refreshMs);
+        countdownRafId = requestAnimationFrame(updateCountdownBar);
+      } else if (bar) {
+        bar.style.width = "0%";
       }
     }
 
@@ -806,7 +842,10 @@
       resetTimer();
     });
 
-    document.getElementById("refresh-now").addEventListener("click", refreshActiveTab);
+    document.getElementById("refresh-now").addEventListener("click", () => {
+      refreshActiveTab();
+      resetTimer();
+    });
 
     // Initial load
     refreshActiveTab();

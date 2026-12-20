@@ -6,7 +6,7 @@ import socket
 import time
 from flask import Blueprint, jsonify
 
-bp = Blueprint("system_info", __name__, url_prefix="/api/system")
+bp = Blueprint("system_info", __name__, url_prefix="/api/v1/system")
 
 def _read_file(path, default="N/A"):
     try:

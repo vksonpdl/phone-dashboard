@@ -5,7 +5,7 @@ import re
 import time
 from flask import Blueprint, jsonify
 
-bp = Blueprint("wifi", __name__, url_prefix="/api/wifi")
+bp = Blueprint("wifi", __name__, url_prefix="/api/v1/wifi")
 
 def _read_file(path, default="N/A"):
     try:

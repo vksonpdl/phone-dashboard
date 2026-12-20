@@ -4,6 +4,7 @@ from unittest.mock import patch
 from flask import Flask
 
 import modules.financial_status as fs
+from modules.auth import init_auth
 
 
 class FakeUniqueViolation(Exception):
@@ -150,7 +151,10 @@ class FakeConnection:
 class TestFinancialStatusAPI(unittest.TestCase):
     def setUp(self):
         self.app = Flask(__name__)
+        self.app.config["LOGIN_DISABLED"] = True
+        self.app.config["WTF_CSRF_ENABLED"] = False
         self.app.register_blueprint(fs.bp)
+        init_auth(self.app)
         self.client = self.app.test_client()
         self.conn = FakeConnection()
 

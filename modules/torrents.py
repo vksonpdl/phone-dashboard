@@ -3,7 +3,7 @@ import re
 import subprocess
 from flask import Blueprint, jsonify, send_file
 
-bp = Blueprint("torrents", __name__, url_prefix="/api/torrents")
+bp = Blueprint("torrents", __name__, url_prefix="/api/v1/torrents")
 
 TRANSMISSION_REMOTE = "/data/data/com.termux/files/usr/bin/transmission-remote"
 TORRENT_ROW_PATTERN = re.compile(
@@ -188,7 +188,7 @@ def list_completed_files(torrent_id):
                 "id": item["id"],
                 "name": item["name"],
                 "size": item["size"],
-                "url": f"/api/torrents/{torrent_id}/files/{item['id']}"
+                "url": f"/api/v1/torrents/{torrent_id}/files/{item['id']}"
             }
             for item in files
         ]

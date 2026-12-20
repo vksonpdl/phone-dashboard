@@ -7,14 +7,14 @@ Thank you for contributing to Phone Dashboard. All changes must follow the proje
 ```text
 app.py                   # Flask entry point & Blueprint auto-discovery
 modules/                 # Standalone Flask Blueprints (one domain per file)
-├── system_info.py      # /api/system
-├── wifi.py             # /api/wifi
-├── torrents.py         # /api/torrents
-├── telegram_bot.py     # /api/telegram + Telegram bot polling thread
+├── system_info.py      # /api/v1/system
+├── wifi.py             # /api/v1/wifi
+├── torrents.py         # /api/v1/torrents
+├── telegram_bot.py     # /api/v1/telegram + Telegram bot polling thread
 ├── torrent_notifier.py # Completed-torrent Telegram notification monitor
 ├── db_backup.py        # PostgreSQL pg_dump & ZIP backup helper for Telegram DB Backup
 ├── financial_status.py # /api/v1/financial-status (PostgreSQL-backed)
-├── alerts.py           # /api/alerts (PostgreSQL-backed alerts management)
+├── alerts.py           # /api/v1/alerts (PostgreSQL-backed alerts management)
 ├── battery_monitor.py  # Low-battery WARN/ERROR alerts & mandatory auto-shutdown
 ├── system_monitor.py   # High-temp (>=45C) & CPU/RAM (>80%/90%) alerts & shutdown
 ├── prompts.py          # /api/v1/prompts (PostgreSQL-backed reusable prompts)

@@ -104,7 +104,7 @@ class TestAlerts(unittest.TestCase):
         with patch.object(alerts_mod.fs, "_open_connection", side_effect=self._fake_conn), patch.dict(
             os.environ, {}, clear=True
         ):
-            res = self.client.get("/api/alerts?page=1&page_size=2")
+            res = self.client.get("/api/v1/alerts?page=1&page_size=2")
         self.assertEqual(res.status_code, 200)
         data = res.get_json()
         self.assertEqual(data["total_count"], 3)
@@ -117,8 +117,8 @@ class TestAlerts(unittest.TestCase):
         with patch.object(alerts_mod.fs, "_open_connection", side_effect=self._fake_conn), patch.dict(
             os.environ, {}, clear=True
         ):
-            res = self.client.get("/api/alerts?sort_by=alert_type&sort_order=asc")
-            bad = self.client.get("/api/alerts?sort_by=invalid_col")
+            res = self.client.get("/api/v1/alerts?sort_by=alert_type&sort_order=asc")
+            bad = self.client.get("/api/v1/alerts?sort_by=invalid_col")
         self.assertEqual(res.status_code, 200)
         self.assertEqual([a["alert_type"] for a in res.get_json()["alerts"]], ["ERROR", "INFO", "WARN"])
         self.assertEqual(bad.status_code, 400)
@@ -128,15 +128,15 @@ class TestAlerts(unittest.TestCase):
             os.environ, {}, clear=True
         ):
             ok = self.client.post(
-                "/api/alerts",
+                "/api/v1/alerts",
                 json={"alert_type": "error", "alert_message": "Line 1\nLine 2"},
             )
             bad_type = self.client.post(
-                "/api/alerts",
+                "/api/v1/alerts",
                 json={"alert_type": "DEBUG", "alert_message": "Oops"},
             )
             bad_msg = self.client.post(
-                "/api/alerts",
+                "/api/v1/alerts",
                 json={"alert_type": "INFO", "alert_message": "   "},
             )
         self.assertEqual(ok.status_code, 201)
@@ -149,11 +149,11 @@ class TestAlerts(unittest.TestCase):
         with patch.object(alerts_mod.fs, "_open_connection", side_effect=self._fake_conn), patch.dict(
             os.environ, {"API_KEY": "secret-key", "ALLOWED_USER_EMAIL": "admin@example.com"}
         ):
-            unauth = self.client.get("/api/alerts")
-            with_key = self.client.get("/api/alerts", headers={"X-API-Key": "secret-key"})
+            unauth = self.client.get("/api/v1/alerts")
+            with_key = self.client.get("/api/v1/alerts", headers={"X-API-Key": "secret-key"})
             with self.client.session_transaction() as sess:
                 sess["user_email"] = "admin@example.com"
-            with_sess = self.client.get("/api/alerts")
+            with_sess = self.client.get("/api/v1/alerts")
 
         self.assertEqual(unauth.status_code, 401)
         self.assertEqual(with_key.status_code, 200)
@@ -163,9 +163,9 @@ class TestAlerts(unittest.TestCase):
         with patch.object(alerts_mod.fs, "_open_connection", side_effect=self._fake_conn), patch.dict(
             os.environ, {}, clear=True
         ):
-            missing = self.client.delete("/api/alerts/999")
-            deleted = self.client.delete("/api/alerts/2")
-            cleared = self.client.delete("/api/alerts")
+            missing = self.client.delete("/api/v1/alerts/999")
+            deleted = self.client.delete("/api/v1/alerts/2")
+            cleared = self.client.delete("/api/v1/alerts")
 
         self.assertEqual(missing.status_code, 404)
         self.assertEqual(deleted.status_code, 200)
@@ -182,23 +182,27 @@ class TestAlerts(unittest.TestCase):
             css = f.read()
 
         self.assertIn('data-tab="alerts"', html)
+        self.assertIn("Triggered Alerts", html)
         self.assertIn('id="tab-alerts"', html)
         self.assertIn('id="theme-toggle-btn"', html)
         self.assertIn('id="alerts-clear-all-btn"', html)
         self.assertIn('id="alerts-confirm-modal"', html)
-        self.assertIn('id="configured-alert-rules"', html)
-        self.assertLess(html.index("configured-alert-rules"), html.index("System &amp; Application Alerts"))
-        self.assertIn("Low Battery Warning", html)
-        self.assertIn("Low Battery Critical", html)
-        self.assertIn("High Temperature", html)
-        self.assertIn("CPU / Memory Warning", html)
-        self.assertIn("CPU / Memory Critical", html)
-        self.assertIn("Auto-Restart", html)
-        self.assertIn("93%", html)
+        self.assertNotIn('id="configured-alert-rules"', html)
+        self.assertNotIn("Configured Alert Rules", html)
         self.assertNotIn("Cloudflared Start/Stop Failures", html)
         self.assertNotIn("cloudflared", html.lower())
         self.assertIn('data-tab="telegram-actions"', html)
         self.assertIn('id="tab-telegram-actions"', html)
+        self.assertLess(html.index('data-tab="telegram-actions"'), html.index('data-tab="alerts"'))
+        self.assertIn('<option value="30000" selected>30s</option>', html)
+        self.assertIn('id="refresh-progress-bar"', html)
+        self.assertIn('/static/shared-nav.css', html)
+        self.assertIn('class="global-nav"', html)
+        self.assertIn('class="global-nav-link active" href="/"', html)
+        self.assertIn('🖥️ | Patoli MotoHub', html)
+        self.assertIn('💰 | Finance Status Tracker', html)
+        self.assertIn('id="moto-summary-cards"', html)
+        self.assertIn('href="/finance-status"', html)
         self.assertIn("Bot Commands / Interactive Actions", html)
         self.assertIn("Automated Outbound Alerts &amp; Notifications", html)
         self.assertIn("Documentation Maintenance Rule", html)

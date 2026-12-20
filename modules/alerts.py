@@ -1,4 +1,4 @@
-"""PostgreSQL-backed Alerts Blueprint (/api/alerts)."""
+"""PostgreSQL-backed Alerts Blueprint (/api/v1/alerts)."""
 
 from functools import wraps
 import hmac
@@ -9,7 +9,7 @@ from flask import Blueprint, jsonify, request, session
 
 import modules.financial_status as fs
 
-bp = Blueprint("alerts", __name__, url_prefix="/api/alerts")
+bp = Blueprint("alerts", __name__, url_prefix="/api/v1/alerts")
 
 _ALLOWED_TYPES = ("INFO", "WARN", "ERROR")
 _SORT_COLUMNS = {

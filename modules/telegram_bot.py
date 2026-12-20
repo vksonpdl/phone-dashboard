@@ -16,7 +16,7 @@ from modules.db_backup import cleanup_backup_dir, create_database_backup_zip
 from modules.torrents import parse_torrent_list
 from modules.torrent_notifier import start_torrent_monitor
 
-bp = Blueprint("telegram_bot", __name__, url_prefix="/api/telegram")
+bp = Blueprint("telegram_bot", __name__, url_prefix="/api/v1/telegram")
 
 # --- CONFIGURATION ---
 def is_bot_enabled():

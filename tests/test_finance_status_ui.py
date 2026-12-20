@@ -1,12 +1,16 @@
 import unittest
 from flask import Flask
 import modules.finance_status_ui as ui
+from modules.auth import init_auth
 
 
 class TestFinanceStatusUI(unittest.TestCase):
     def setUp(self):
         self.app = Flask(__name__, static_folder="../static")
+        self.app.config["LOGIN_DISABLED"] = True
+        self.app.config["WTF_CSRF_ENABLED"] = False
         self.app.register_blueprint(ui.bp)
+        init_auth(self.app)
         self.client = self.app.test_client()
 
     def test_finance_status_page_serves_spa(self):

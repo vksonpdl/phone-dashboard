@@ -1,9 +1,16 @@
 import threading
 from flask import Blueprint, jsonify, request
+from modules.auth import finance_auth_required
 
 import modules.financial_status as fs
 
 bp = Blueprint("prompts", __name__, url_prefix="/api/v1/prompts")
+
+
+@bp.before_request
+@finance_auth_required
+def _require_finance_auth():
+    return None
 
 _schema_lock = threading.Lock()
 _schema_initialized = False
