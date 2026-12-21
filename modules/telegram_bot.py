@@ -10,11 +10,18 @@ import os
 import re
 import threading
 import subprocess
+import time
 from flask import Blueprint, jsonify
 from modules.system_info import get_battery, get_storage, get_ram, get_device, get_cpu_percent
+from modules.system_monitor import execute_power_command
 from modules.db_backup import cleanup_backup_dir, create_database_backup_zip
 from modules.torrents import parse_torrent_list
 from modules.torrent_notifier import start_torrent_monitor
+
+logger = logging.getLogger(__name__)
+POWER_CONFIRM_TTL_SECONDS = 45.0
+_pending_power_confirmations = {}
+_power_confirm_lock = threading.Lock()
 
 bp = Blueprint("telegram_bot", __name__, url_prefix="/api/v1/telegram")
 
@@ -51,7 +58,35 @@ _bot_started = False
 
 
 def is_authorized(message):
-    return message.from_user and message.from_user.id == ALLOWED_USER_ID
+    if not (message.from_user and message.from_user.id == ALLOWED_USER_ID):
+        return False
+    expected_chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if expected_chat and message.chat and str(message.chat.id) != expected_chat:
+        return False
+    return True
+
+
+def is_authorized_power(chat_id, user_id):
+    if user_id != ALLOWED_USER_ID:
+        return False
+    expected_chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if expected_chat and str(chat_id) != expected_chat:
+        return False
+    return True
+
+
+def _abort_pending_power_if_any(chat_id, reason="new command"):
+    with _power_confirm_lock:
+        pending = _pending_power_confirmations.pop(chat_id, None)
+    if pending:
+        label = "Device Shut Down" if pending["action"] == "shutdown" else "Device Restart"
+        logger.info("Aborted pending %s for chat_id=%s (%s).", label, chat_id, reason)
+        if bot is not None:
+            bot.send_message(
+                chat_id,
+                f"❌ Pending {label} cancelled ({reason}).",
+                reply_markup=main_menu_keyboard(),
+            )
 
 
 def main_menu_keyboard():
@@ -62,6 +97,8 @@ def main_menu_keyboard():
         types.KeyboardButton("Delete Torrent"),
         types.KeyboardButton("Get Device Info"),
         types.KeyboardButton("DB Backup"),
+        types.KeyboardButton("Device Shut Down"),
+        types.KeyboardButton("Device Restart"),
     )
     return markup
 
@@ -295,6 +332,7 @@ def delete_torrent(message):
 def handle_start(message):
     if not is_authorized(message):
         return
+    _abort_pending_power_if_any(message.chat.id)
 
     # Register native Telegram "/" commands menu
     bot.set_my_commands([
@@ -303,6 +341,8 @@ def handle_start(message):
         types.BotCommand("delete", "Remove a torrent and its downloaded files"),
         types.BotCommand("deviceinfo", "Get battery, storage, and RAM device info"),
         types.BotCommand("dbbackup", "Create and download PostgreSQL database backup"),
+        types.BotCommand("shutdown", "Shut down the device (requires confirmation)"),
+        types.BotCommand("restart", "Restart the device (requires confirmation)"),
     ])
 
     bot.send_message(
@@ -316,6 +356,7 @@ def handle_start(message):
 def handle_download_prompt(message):
     if not is_authorized(message):
         return
+    _abort_pending_power_if_any(message.chat.id)
     msg = bot.send_message(
         message.chat.id,
         "🧲 Please send the *magnet link* now:",
@@ -327,6 +368,7 @@ def handle_download_prompt(message):
 def handle_status(message):
     if not is_authorized(message):
         return
+    _abort_pending_power_if_any(message.chat.id)
     bot.send_message(
         message.chat.id,
         format_torrent_status(),
@@ -338,6 +380,7 @@ def handle_status(message):
 def handle_device_info(message):
     if not is_authorized(message):
         return
+    _abort_pending_power_if_any(message.chat.id)
     bot.send_message(
         message.chat.id,
         format_device_info(),
@@ -349,6 +392,7 @@ def handle_device_info(message):
 def handle_db_backup(message):
     if not is_authorized(message):
         return
+    _abort_pending_power_if_any(message.chat.id)
     if not os.environ.get("FINANCE_API_TOKEN", "").strip():
         bot.send_message(
             message.chat.id,
@@ -379,12 +423,106 @@ def handle_db_backup(message):
         cleanup_backup_dir(temp_dir)
 
 
+def handle_power_request(message, action):
+    chat_id = message.chat.id if message.chat else None
+    user_id = message.from_user.id if message.from_user else None
+    if not is_authorized_power(chat_id, user_id):
+        logger.warning("Unauthorized power '%s' request from user_id=%s chat_id=%s.", action, user_id, chat_id)
+        return
+
+    with _power_confirm_lock:
+        _pending_power_confirmations[chat_id] = {
+            "action": action,
+            "expires_at": time.monotonic() + POWER_CONFIRM_TTL_SECONDS,
+        }
+
+    label = "Device Shut Down" if action == "shutdown" else "Device Restart"
+    confirm_label = "⚠️ Confirm Shut Down" if action == "shutdown" else "🔄 Confirm Restart"
+    logger.info("Initiated %s confirmation prompt for chat_id=%s (TTL=%ss).", label, chat_id, int(POWER_CONFIRM_TTL_SECONDS))
+
+    markup = types.InlineKeyboardMarkup(row_width=2)
+    markup.add(
+        types.InlineKeyboardButton(confirm_label, callback_data=f"power_confirm:{action}"),
+        types.InlineKeyboardButton("❌ Cancel", callback_data=f"power_cancel:{action}"),
+    )
+    bot.send_message(
+        chat_id,
+        f"⚠️ *Confirm {label}*\nAre you sure you want to {action} the device? This confirmation expires in {int(POWER_CONFIRM_TTL_SECONDS)} seconds.",
+        parse_mode="Markdown",
+        reply_markup=markup,
+    )
+
+
+def handle_shutdown_prompt(message):
+    handle_power_request(message, "shutdown")
+
+
+def handle_restart_prompt(message):
+    handle_power_request(message, "restart")
+
+
+def handle_power_callback(call):
+    chat_id = call.message.chat.id if (call.message and call.message.chat) else None
+    user_id = call.from_user.id if call.from_user else None
+    if not is_authorized_power(chat_id, user_id):
+        logger.warning("Unauthorized power callback '%s' from user_id=%s chat_id=%s.", call.data, user_id, chat_id)
+        if bot is not None:
+            bot.answer_callback_query(call.id, "Unauthorized.")
+        return
+
+    data = call.data or ""
+    if ":" not in data:
+        return
+    verb, action = data.split(":", 1)
+    if action not in ("shutdown", "restart"):
+        return
+    label = "Device Shut Down" if action == "shutdown" else "Device Restart"
+
+    if verb == "power_cancel":
+        with _power_confirm_lock:
+            _pending_power_confirmations.pop(chat_id, None)
+        logger.info("User cancelled %s for chat_id=%s.", label, chat_id)
+        bot.answer_callback_query(call.id, f"{label} cancelled.")
+        bot.send_message(chat_id, f"❌ {label} cancelled.", reply_markup=main_menu_keyboard())
+        return
+
+    if verb == "power_confirm":
+        with _power_confirm_lock:
+            pending = _pending_power_confirmations.pop(chat_id, None)
+
+        if not pending or pending.get("action") != action:
+            logger.info("Ignored missing/mismatched %s confirmation for chat_id=%s.", label, chat_id)
+            bot.answer_callback_query(call.id, "Confirmation no longer active.")
+            bot.send_message(chat_id, f"⏱️ {label} confirmation is no longer active. Action aborted.", reply_markup=main_menu_keyboard())
+            return
+
+        if time.monotonic() > pending["expires_at"]:
+            logger.info("Expired %s confirmation for chat_id=%s.", label, chat_id)
+            bot.answer_callback_query(call.id, "Confirmation expired.")
+            bot.send_message(chat_id, f"⏱️ {label} confirmation expired. Action aborted.", reply_markup=main_menu_keyboard())
+            return
+
+        logger.info("Confirmed %s for chat_id=%s; sending final notice and executing.", label, chat_id)
+        bot.answer_callback_query(call.id, f"Confirmed {label}.")
+        final_msg = "🛑 Shutting down system now..." if action == "shutdown" else "🔄 Restarting system now..."
+        bot.send_message(chat_id, final_msg, reply_markup=main_menu_keyboard())
+
+        ok, detail = execute_power_command(action)
+        if not ok:
+            logger.error("%s execution failed for chat_id=%s: %s", label, chat_id, detail)
+            bot.send_message(chat_id, f"❌ {label} failed:\n{detail}", reply_markup=main_menu_keyboard())
+
+
 def handle_delete_prompt(message):
+    if is_authorized(message):
+        _abort_pending_power_if_any(message.chat.id)
     prompt_delete_torrent(message)
 
 
 # Fallback: if you paste a magnet link directly without pressing Command 1 first
 def handle_direct_magnet(message):
+    if is_authorized(message):
+        _abort_pending_power_if_any(message.chat.id)
     start_magnet_download(message)
 
 
@@ -400,6 +538,11 @@ def _register_handlers():
     bot.message_handler(func=lambda m: m.text == "Delete Torrent")(handle_delete_prompt)
     bot.message_handler(commands=["dbbackup"])(handle_db_backup)
     bot.message_handler(func=lambda m: m.text == "DB Backup")(handle_db_backup)
+    bot.message_handler(commands=["shutdown"])(handle_shutdown_prompt)
+    bot.message_handler(func=lambda m: m.text == "Device Shut Down")(handle_shutdown_prompt)
+    bot.message_handler(commands=["restart"])(handle_restart_prompt)
+    bot.message_handler(func=lambda m: m.text == "Device Restart")(handle_restart_prompt)
+    bot.callback_query_handler(func=lambda c: bool(c.data and c.data.startswith("power_")))(handle_power_callback)
     bot.message_handler(func=lambda m: bool(m.text and MAGNET_REGEX.search(m.text)))(handle_direct_magnet)
 
 

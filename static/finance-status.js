@@ -1753,6 +1753,8 @@
   // --- Gold Purchase Tab ---
   const goldStatusBanner = document.getElementById("gold-status-banner");
   const goldRefreshBtn = document.getElementById("gold-refresh-btn");
+  const goldChartBody = document.getElementById("gold-chart-body");
+  const goldChartReadout = document.getElementById("gold-chart-readout");
   const goldSchemeEditBtn = document.getElementById("gold-scheme-edit-btn");
   const goldSchemeSaveBtn = document.getElementById("gold-scheme-save-btn");
   const goldSchemeCancelBtn = document.getElementById("gold-scheme-cancel-btn");
@@ -2050,6 +2052,171 @@
       <td colspan="2"></td>
     `;
     goldEntriesFoot.appendChild(footTr);
+    renderGoldPurchaseChart();
+  }
+
+  function buildGoldChartSeries(entries) {
+    const byDate = new Map();
+    (entries || []).forEach((entry) => {
+      const dateKey = String(entry.purchaseDate || "").trim();
+      if (!dateKey) return;
+      const amt = Number(entry.purchaseAmount) || 0;
+      const wt = Number(entry.weightGrams) || 0;
+      if (!byDate.has(dateKey)) {
+        byDate.set(dateKey, { date: dateKey, purchaseAmount: 0, weightGrams: 0, count: 0 });
+      }
+      const bucket = byDate.get(dateKey);
+      bucket.purchaseAmount += amt;
+      bucket.weightGrams += wt;
+      bucket.count += 1;
+    });
+    return [...byDate.values()]
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map((b) => ({
+        ...b,
+        purchaseAmount: Math.round(b.purchaseAmount * 100) / 100,
+        weightGrams: Math.round(b.weightGrams * 10000) / 10000,
+        goldRate: b.weightGrams > 0 ? Math.round((b.purchaseAmount / b.weightGrams) * 100) / 100 : 0,
+      }));
+  }
+
+  function renderGoldPurchaseChart() {
+    if (!goldChartBody || !goldChartReadout) return;
+    const series = buildGoldChartSeries(state.gold.entries);
+    if (!series.length) {
+      goldChartReadout.textContent = "No gold purchase data yet.";
+      goldChartBody.innerHTML =
+        '<div class="chart-empty">No gold purchases recorded yet. Click "+ Add Gold Purchase" to add your first entry and view spending &amp; weight trends.</div>';
+      return;
+    }
+
+    const W = 720;
+    const H = 260;
+    const padL = 64;
+    const padR = 58;
+    const padT = 18;
+    const padB = 42;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    const maxAmt = Math.max(...series.map((d) => d.purchaseAmount), 1) * 1.15;
+    const maxWt = Math.max(...series.map((d) => d.weightGrams), 0.0001) * 1.15;
+
+    const slotW = plotW / series.length;
+    const barW = Math.min(44, Math.max(12, slotW * 0.56));
+    const xCenter = (i) => padL + slotW * i + slotW / 2;
+    const yAmt = (v) => padT + plotH * (1 - v / maxAmt);
+    const yWt = (v) => padT + plotH * (1 - v / maxWt);
+
+    const ticks = 4;
+    let gridSvg = "";
+    for (let t = 0; t <= ticks; t += 1) {
+      const frac = t / ticks;
+      const y = padT + plotH * (1 - frac);
+      const amtVal = Math.round(maxAmt * frac);
+      const wtVal = (maxWt * frac).toFixed(2);
+      gridSvg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="var(--chart-grid)" stroke-width="1" />`;
+      gridSvg += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end" fill="#60a5fa" font-size="9">₹${fmtCurrency(amtVal)}</text>`;
+      gridSvg += `<text x="${W - padR + 6}" y="${(y + 3).toFixed(1)}" text-anchor="start" fill="#fbbf24" font-size="9">${wtVal}g</text>`;
+    }
+
+    const labelStep = series.length > 8 ? Math.ceil(series.length / 6) : 1;
+    let barsSvg = "";
+    let linePts = [];
+    let markersSvg = "";
+    let xLabelsSvg = "";
+    let hitColsSvg = "";
+
+    series.forEach((pt, i) => {
+      const cx = xCenter(i);
+      const bx = cx - barW / 2;
+      const by = yAmt(pt.purchaseAmount);
+      const bh = Math.max(2, padT + plotH - by);
+      const wy = yWt(pt.weightGrams);
+
+      barsSvg += `<rect class="gold-bar" data-idx="${i}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="rgba(59, 130, 246, 0.78)" />`;
+      linePts.push(`${cx.toFixed(1)},${wy.toFixed(1)}`);
+      markersSvg += `<circle class="gold-marker" data-idx="${i}" cx="${cx.toFixed(1)}" cy="${wy.toFixed(1)}" r="4.5" fill="#f59e0b" stroke="var(--surface)" stroke-width="1.5" />`;
+
+      if (i % labelStep === 0 || i === series.length - 1) {
+        xLabelsSvg += `<text x="${cx.toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="var(--chart-axis)" font-size="9">${pt.date}</text>`;
+      }
+
+      const colX = padL + slotW * i;
+      hitColsSvg += `<rect class="gold-chart-col" data-idx="${i}" x="${colX.toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${plotH}" fill="transparent" />`;
+    });
+
+    const lineSvg =
+      series.length > 1
+        ? `<polyline fill="none" stroke="#f59e0b" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="${linePts.join(" ")}" />`
+        : "";
+
+    goldChartBody.innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Gold Purchase Amount and Weight chart">
+        ${gridSvg}
+        ${xLabelsSvg}
+        <line id="gold-chart-guide" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="#93c5fd" stroke-width="1" stroke-dasharray="3 3" visibility="hidden" />
+        ${barsSvg}
+        ${lineSvg}
+        ${markersSvg}
+        ${hitColsSvg}
+      </svg>
+      <div id="gold-chart-tooltip" class="gold-chart-tooltip hidden"></div>
+      <div class="chart-legend">
+        <span class="legend-item"><span class="legend-swatch" style="background:#3b82f6"></span>Purchase Amount (₹) — Left Axis</span>
+        <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>Weight Purchased (g) — Right Axis</span>
+      </div>
+    `;
+
+    goldChartReadout.textContent = "Hover or tap a purchase date to inspect values";
+
+    const svgEl = goldChartBody.querySelector("svg");
+    const guideEl = goldChartBody.querySelector("#gold-chart-guide");
+    const tooltipEl = goldChartBody.querySelector("#gold-chart-tooltip");
+
+    const showPoint = (i) => {
+      const pt = series[i];
+      if (!pt || !svgEl || !guideEl || !tooltipEl) return;
+      const cx = xCenter(i);
+      guideEl.setAttribute("x1", cx.toFixed(1));
+      guideEl.setAttribute("x2", cx.toFixed(1));
+      guideEl.setAttribute("visibility", "visible");
+
+      const amtText = `₹${pt.purchaseAmount.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const wtText = `${pt.weightGrams.toFixed(4)} g`;
+      const rateText = `₹${pt.goldRate.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}/g`;
+
+      goldChartReadout.textContent = `${pt.date} → Amount: ${amtText} | Weight: ${wtText} | Rate: ${rateText}`;
+      tooltipEl.innerHTML = `
+        <div><strong>${pt.date}</strong>${pt.count > 1 ? ` (${pt.count} entries)` : ""}</div>
+        <div>Amount: <strong>${amtText}</strong></div>
+        <div>Weight: <strong>${wtText}</strong></div>
+        <div>Gold Rate: <strong>${rateText}</strong></div>
+      `;
+      tooltipEl.classList.remove("hidden");
+
+      const pctX = (cx / W) * 100;
+      tooltipEl.style.top = "12px";
+      if (pctX > 60) {
+        tooltipEl.style.left = "auto";
+        tooltipEl.style.right = `${Math.max(8, 100 - pctX + 2)}%`;
+      } else {
+        tooltipEl.style.right = "auto";
+        tooltipEl.style.left = `${Math.min(72, pctX + 2)}%`;
+      }
+    };
+
+    const hideTooltip = () => {
+      if (guideEl) guideEl.setAttribute("visibility", "hidden");
+      if (tooltipEl) tooltipEl.classList.add("hidden");
+    };
+
+    goldChartBody.querySelectorAll(".gold-chart-col").forEach((col) => {
+      const idx = Number(col.dataset.idx);
+      col.addEventListener("mouseenter", () => showPoint(idx));
+      col.addEventListener("click", () => showPoint(idx));
+    });
+    svgEl.addEventListener("mouseleave", hideTooltip);
   }
 
   async function loadGoldPurchase() {

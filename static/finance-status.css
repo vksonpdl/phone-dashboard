@@ -342,6 +342,35 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   padding: 6px 0;
 }
 
+.gold-chart-wrap {
+  position: relative;
+}
+
+.gold-chart-tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
+  z-index: 20;
+  min-width: 175px;
+  max-width: 240px;
+  white-space: nowrap;
+}
+
+.gold-chart-tooltip.hidden {
+  display: none;
+}
+
+.gold-chart-col {
+  cursor: pointer;
+}
+
 tfoot tr td {
   font-weight: 600;
   border-top: 2px solid var(--border);
