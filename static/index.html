@@ -224,6 +224,16 @@
               <td>Generates an AES-256 encrypted ZIP (password: <code>FINANCE_API_TOKEN</code>) containing PostgreSQL plain-SQL dump, <code>backup_summary.txt</code>, and <code>restore_guide.txt</code> (&le; 50 MB). Aborts safely if <code>FINANCE_API_TOKEN</code> is unset.</td>
               <td>Encrypted ZIP document attachment noting <code>FINANCE_API_TOKEN</code> encryption (or failure message if unconfigured/oversized).</td>
             </tr>
+            <tr>
+              <td><code>/shutdown</code> or <strong>Device Shut Down</strong></td>
+              <td>Initiates a two-step confirmed device power-off (inline <em>Confirm Shut Down</em> / <em>Cancel</em> prompt with 45s expiry).</td>
+              <td>Confirmation prompt first; on Confirm, sends final shutdown notice and executes <code>tsu</code> shutdown.</td>
+            </tr>
+            <tr>
+              <td><code>/restart</code> or <strong>Device Restart</strong></td>
+              <td>Initiates a two-step confirmed device reboot (inline <em>Confirm Restart</em> / <em>Cancel</em> prompt with 45s expiry).</td>
+              <td>Confirmation prompt first; on Confirm, sends final restart notice and executes <code>tsu</code> reboot.</td>
+            </tr>
           </tbody>
         </table>
       </div>

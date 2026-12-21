@@ -178,6 +178,31 @@ class TestFinanceStatusUI(unittest.TestCase):
         self.assertNotIn('id="prompts-add-form"', tab_prompts_section)
         self.assertIn("promptsModalCtrl = setupModalDialog(", js)
 
+    def test_gold_purchase_dual_axis_chart_and_placement(self):
+        import os
+
+        base = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(base, "static", "finance-status.html"), "r", encoding="utf-8") as f:
+            html = f.read()
+        with open(os.path.join(base, "static", "finance-status.js"), "r", encoding="utf-8") as f:
+            js = f.read()
+
+        # Chart card sits directly above Gold Purchase Details and below Scheme Summary
+        self.assertIn('id="gold-chart-card"', html)
+        self.assertIn('id="gold-chart-readout"', html)
+        self.assertIn('id="gold-chart-body"', html)
+        self.assertLess(html.index('class="card gold-scheme-card"'), html.index('id="gold-chart-card"'))
+        self.assertLess(html.index('id="gold-chart-card"'), html.index("Gold Purchase Details"))
+
+        # JS chart builder, dual-axis legend, tooltip, empty state, and live re-render hook
+        self.assertIn("function buildGoldChartSeries(", js)
+        self.assertIn("function renderGoldPurchaseChart(", js)
+        self.assertIn("Purchase Amount (₹) — Left Axis", js)
+        self.assertIn("Weight Purchased (g) — Right Axis", js)
+        self.assertIn("gold-chart-tooltip", js)
+        self.assertIn("No gold purchases recorded yet", js)
+        self.assertIn("renderGoldPurchaseChart();", js)
+
 
 if __name__ == "__main__":
     unittest.main()

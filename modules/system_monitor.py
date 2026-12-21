@@ -89,13 +89,64 @@ def _format_top_offenders(top_offenders_fn):
     return "Top offenders: " + "; ".join(offenders[:3])
 
 
+def execute_power_command(action):
+    """Execute a system power command ('shutdown' or 'restart') and return (ok, detail)."""
+    if action == "shutdown":
+        env_cmd = os.environ.get("SYSTEM_SHUTDOWN_CMD", "").strip()
+        candidates = (
+            [env_cmd]
+            if env_cmd
+            else [
+                "/system/bin/reboot -p",
+                "su -c '/system/bin/reboot -p'",
+                "/system/bin/su -c '/system/bin/reboot -p'",
+                "su -c 'svc power shutdown'",
+                "/system/bin/su -c 'svc power shutdown'",
+            ]
+        )
+    elif action == "restart":
+        env_cmd = os.environ.get("SYSTEM_RESTART_CMD", "").strip()
+        candidates = (
+            [env_cmd]
+            if env_cmd
+            else [
+                "/system/bin/reboot",
+                "su -c '/system/bin/reboot'",
+                "/system/bin/su -c '/system/bin/reboot'",
+                "su -c 'svc power reboot'",
+                "/system/bin/su -c 'svc power reboot'",
+            ]
+        )
+    else:
+        return False, f"Unsupported power action: {action}"
+
+    last_error = "No power command executed."
+    for cmd_str in candidates:
+        try:
+            proc = subprocess.run(
+                shlex.split(cmd_str),
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            if proc.returncode == 0:
+                logger.info("Power command '%s' succeeded via: %s", action, cmd_str)
+                return True, "OK"
+            err_out = (proc.stderr or proc.stdout or "").strip()
+            last_error = f"Command '{cmd_str}' exited with code {proc.returncode}" + (
+                f": {err_out}" if err_out else ""
+            )
+            logger.warning("Power command '%s' failed: %s", action, last_error)
+        except Exception as exc:
+            last_error = f"Command '{cmd_str}' failed: {exc}"
+            logger.exception("Failed to execute power command '%s' (%s).", action, cmd_str)
+    return False, last_error
+
+
 def execute_device_restart():
     """Execute the configured device restart command gracefully."""
-    cmd_str = os.environ.get("SYSTEM_RESTART_CMD", "tsu -c 'reboot'")
-    try:
-        subprocess.run(shlex.split(cmd_str), check=False, timeout=10)
-    except Exception:
-        logger.exception("Failed to execute device restart command.")
+    execute_power_command("restart")
 
 
 def check_temperature_and_alert(
