@@ -771,6 +771,16 @@ th.sortable:hover {
   color: var(--text);
 }
 
+.loan-summary-divider {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 18px 0 14px;
+}
+
+.loan-subsection-title {
+  margin: 0 0 8px;
+}
+
 .gold-form-grid {
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
 }
@@ -797,4 +807,56 @@ th.sortable:hover {
 .status-in-progress {
   background: rgba(59, 130, 246, 0.16);
   color: var(--accent);
+}
+
+@media print {
+  @page {
+    margin: 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #111827 !important;
+    padding: 0 !important;
+  }
+
+  .global-nav,
+  header,
+  .tabs,
+  .toolbar,
+  .toolbar-actions,
+  .banner,
+  .modal-backdrop,
+  .gold-scheme-actions,
+  .tab-panel:not(.active),
+  #vehicle-loan-payments-table th:last-child,
+  #vehicle-loan-payments-table td:last-child {
+    display: none !important;
+  }
+
+  .card,
+  .gold-scheme-card,
+  .table-wrap {
+    background: #ffffff !important;
+    color: #111827 !important;
+    border-color: #d1d5db !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+  }
+
+  .gold-field-label,
+  .subtitle,
+  th {
+    color: #4b5563 !important;
+  }
+
+  .gold-field-val,
+  .section-title,
+  td {
+    color: #111827 !important;
+  }
+
+  .loan-summary-divider {
+    border-top-color: #d1d5db !important;
+  }
 }

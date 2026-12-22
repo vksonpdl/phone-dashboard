@@ -1,8 +1,8 @@
 <!--
 Sync Impact Report:
-- Version change: 1.7.0 -> 1.8.0
+- Version change: 1.8.0 -> 1.9.0
 - Modified principles: N/A
-- Added sections: Core Principles (XIII. API Versioning Standard)
+- Added sections: Core Principles (XIV. Mandatory Type-Aware Table Sorting)
 - Removed sections: N/A
 - Follow-up TODOs: None
 -->
@@ -57,6 +57,9 @@ Whenever any new dashboard, sub-dashboard, or top-level module is added to Patol
 ### XIII. API Versioning Standard
 All current and future backend REST API endpoints across Patoli MotoHub MUST use explicit URL versioning under `/api/v1/<resource>` (never unversioned `/api/<resource>`). Whenever any endpoint is added or modified, `docs/api.md` MUST be updated in the same change to document its HTTP method, standardized `/api/v1/` path, access tier (`Public` vs. `Secured`), and usage locations.
 
+### XIV. Mandatory Type-Aware Table Sorting
+All UI data tables across existing and future Patoli MotoHub modules MUST support interactive, type-aware clickable column-header sorting that toggles between ascending (`▲`) and descending (`▼`) order with clear visual sort-direction indicators. Date columns MUST sort chronologically, currency and numeric columns MUST sort numerically, and text/status columns MUST sort case-insensitively.
+
 ## Technology & Architecture Constraints
 
 - **Language & Runtime**: Python 3.x.
@@ -79,4 +82,4 @@ All current and future backend REST API endpoints across Patoli MotoHub MUST use
 - **Amendments**: Amendments require documented rationale, semantic version increments, and impact analysis via Sync Impact Reports.
 - **Compliance Review**: All code contributions, reviews, and architectural changes must verify compliance with these core principles and constraints, including confirming that project documentation has been reviewed and updated as needed.
 
-**Version**: 1.8.0 | **Ratified**: 2026-11-16 | **Last Amended**: 2026-12-19
+**Version**: 1.9.0 | **Ratified**: 2026-11-16 | **Last Amended**: 2026-12-22

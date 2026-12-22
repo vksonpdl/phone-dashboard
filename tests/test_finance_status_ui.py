@@ -203,6 +203,166 @@ class TestFinanceStatusUI(unittest.TestCase):
         self.assertIn("No gold purchases recorded yet", js)
         self.assertIn("renderGoldPurchaseChart();", js)
 
+    def test_vehicle_loan_tab_and_gold_modal_defaults(self):
+        import os
+
+        base = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(base, "static", "finance-status.html"), "r", encoding="utf-8") as f:
+            html = f.read()
+        with open(os.path.join(base, "static", "finance-status.js"), "r", encoding="utf-8") as f:
+            js = f.read()
+
+        self.assertIn('data-tab="vehicle-loan"', html)
+        self.assertIn('id="tab-vehicle-loan"', html)
+        self.assertIn('id="vehicle-loan-edit-btn"', html)
+        self.assertIn('id="vehicle-loan-modal"', html)
+        for label in [
+            "Borrower Name",
+            "Loan Account No",
+            "Vehicle Details",
+            "Branch / IFSC",
+            "Sanction Date",
+            "Sanction Amount",
+            "Interest Rate (p.a.)",
+            "Loan Tenure",
+            "Monthly EMI",
+            "First Installment Date",
+        ]:
+            self.assertIn(label, html)
+
+        tab_vl = html[html.index('id="tab-vehicle-loan"'):html.index('id="vehicle-loan-modal"')]
+        modal_vl = html[html.index('id="vehicle-loan-modal"'):html.index('id="updater-add-modal"')]
+        loan_summary_section = tab_vl[:tab_vl.index("Loan Payment History")]
+        self.assertIn("card gold-scheme-card", loan_summary_section)
+        self.assertIn("gold-scheme-grid", loan_summary_section)
+        self.assertNotIn("<table", loan_summary_section)
+        self.assertNotIn("Delete", loan_summary_section)
+        self.assertNotIn("Delete", modal_vl)
+
+        self.assertIn("/api/v1/finance/vehicle-loan", js)
+        self.assertIn("vehicleLoanModalCtrl = setupModalDialog(", js)
+        self.assertIn("function localTodayIsoDate(", js)
+        self.assertIn('goldAddAmount.value = "12000"', js)
+
+    def test_vehicle_loan_payments_modal_and_universal_table_sorting(self):
+        import os
+
+        base = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(base, "static", "finance-status.html"), "r", encoding="utf-8") as f:
+            html = f.read()
+        with open(os.path.join(base, "static", "finance-status.js"), "r", encoding="utf-8") as f:
+            js = f.read()
+
+        # Add Loan Payment Details button sits immediately left of Refresh inside #tab-vehicle-loan
+        self.assertIn('id="vehicle-loan-add-payment-btn"', html)
+        self.assertLess(html.index('id="vehicle-loan-add-payment-btn"'), html.index('id="vehicle-loan-refresh-btn"'))
+        self.assertLess(html.index('id="vehicle-loan-grid"'), html.index("Loan Payment History"))
+
+        # Payment modal fields & status enum
+        for el_id in [
+            "vehicle-loan-payment-modal",
+            "vl-pay-date",
+            "vl-pay-emi",
+            "vl-pay-interest",
+            "vl-pay-principal",
+            "vl-pay-status",
+            "vl-pay-notes",
+        ]:
+            self.assertIn(f'id="{el_id}"', html)
+        for st in ("Completed", "Pending", "Inprogress"):
+            self.assertIn(f'value="{st}"', html)
+
+        # Sortable headers across loanPayments, gold, and updater tables
+        for tbl in ("loanPayments", "gold", "updater"):
+            self.assertIn(f'data-table="{tbl}"', html)
+
+        self.assertIn("/api/v1/finance/vehicle-loan/payments", js)
+        self.assertIn('loanPayments: { col: "paymentDate", dir: "asc" }', js)
+        self.assertIn("renderVehicleLoanPayments();", js)
+
+    def test_vehicle_loan_completed_pending_summary_and_payment_crud(self):
+        import os
+
+        base = os.path.dirname(os.path.dirname(__file__))
+        with open(os.path.join(base, "static", "finance-status.html"), "r", encoding="utf-8") as f:
+            html = f.read()
+        with open(os.path.join(base, "static", "finance-status.js"), "r", encoding="utf-8") as f:
+            js = f.read()
+
+        for el_id in [
+            "vl-comp-principal",
+            "vl-comp-interest",
+            "vl-comp-total",
+            "vl-comp-tx",
+            "vl-pend-principal",
+            "vl-pend-interest",
+            "vl-pend-total",
+            "vl-pend-tx",
+            "vl-pend-warning",
+        ]:
+            self.assertIn(f'id="{el_id}"', html)
+
+        self.assertIn("function extractLatestAnnualRate(", js)
+        self.assertIn("function parseNumericValue(", js)
+        self.assertIn("function computeVehicleLoanMetrics(", js)
+        self.assertIn("function openEditVehicleLoanPaymentModal(", js)
+        self.assertIn("/api/v1/finance/vehicle-loan/payments/${", js)
+
+        self.assertIn('id="vehicle-loan-stored-section"', html)
+        self.assertIn('class="loan-summary-divider"', html)
+        self.assertIn('id="vehicle-loan-calculated-section"', html)
+        stored_sec = html[html.index('id="vehicle-loan-stored-section"'):html.index('class="loan-summary-divider"')]
+        calc_sec = html[html.index('id="vehicle-loan-calculated-section"'):html.index("Loan Payment History")]
+        self.assertIn('id="vehicle-loan-edit-btn"', stored_sec)
+        self.assertNotIn("Edit", calc_sec)
+        self.assertNotIn("Delete", calc_sec)
+
+    def test_vehicle_loan_print_labels_and_modal_order(self):
+        import os
+
+        static_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static")
+        with open(os.path.join(static_dir, "finance-status.html"), "r", encoding="utf-8") as f:
+            html = f.read()
+        with open(os.path.join(static_dir, "finance-status.css"), "r", encoding="utf-8") as f:
+            css = f.read()
+        with open(os.path.join(static_dir, "finance-status.js"), "r", encoding="utf-8") as f:
+            js = f.read()
+
+        # Print button sits directly to the left of Refresh
+        print_idx = html.index('id="vehicle-loan-print-btn"')
+        refresh_idx = html.index('id="vehicle-loan-refresh-btn"')
+        add_btn_idx = html.index('id="vehicle-loan-add-payment-btn"')
+        self.assertLess(add_btn_idx, print_idx)
+        self.assertLess(print_idx, refresh_idx)
+        self.assertIn("@media print", css)
+        self.assertIn("window.print()", js)
+
+        # Loan Summary Section 1 heading and unprefixed Completed / Pending labels
+        stored_sec = html[html.index('id="vehicle-loan-stored-section"'):html.index('class="loan-summary-divider"')]
+        self.assertIn("Loan Details", stored_sec)
+        self.assertNotIn("Stored Loan Details", stored_sec)
+
+        calc_sec = html[html.index('id="vehicle-loan-calculated-section"'):html.index("Loan Payment History")]
+        for old_label in (
+            "Completed Principal Payment",
+            "Completed Interest Payment",
+            "Completed Total",
+            "Completed Transactions",
+            "Pending Principal Payment",
+            "Pending Interest Payment",
+            "Pending Total",
+            "Pending Transactions",
+        ):
+            self.assertNotIn(old_label, calc_sec)
+        for clean_label in ("Principal Payment", "Interest Payment", "Total", "Transactions"):
+            self.assertEqual(calc_sec.count(f">{clean_label}<"), 2)
+
+        # Modal field order: EMI Amount -> Principal Payment -> Interest Payment
+        modal_sec = html[html.index('id="vl-pay-form"'):html.index('id="vl-pay-save-btn"')]
+        self.assertLess(modal_sec.index('id="vl-pay-emi"'), modal_sec.index('id="vl-pay-principal"'))
+        self.assertLess(modal_sec.index('id="vl-pay-principal"'), modal_sec.index('id="vl-pay-interest"'))
+        self.assertIn("computeVehicleLoanInterest", js)
+
 
 if __name__ == "__main__":
     unittest.main()
