@@ -43,6 +43,9 @@
     <button id="tab-btn-prompts" class="tab-btn" type="button" data-tab="prompts" role="tab" aria-selected="false">
       Prompts
     </button>
+    <button id="tab-btn-vehicle-loan" class="tab-btn" type="button" data-tab="vehicle-loan" role="tab" aria-selected="false">
+      Vehicle Loan
+    </button>
   </nav>
 
   <!-- Tab 1: Summary -->
@@ -194,12 +197,12 @@
         <thead>
           <tr>
             <th>#</th>
-            <th>Purchase Date</th>
-            <th class="num">Purchase Amount</th>
-            <th>Purchase Mode</th>
-            <th class="num">Gold Rate (Per Gram)</th>
-            <th class="num">Weight (g)</th>
-            <th>Payment Status</th>
+            <th class="sortable" data-table="gold" data-sort="purchaseDate">Purchase Date <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="gold" data-sort="purchaseAmount">Purchase Amount <span class="sort-ind"></span></th>
+            <th class="sortable" data-table="gold" data-sort="purchaseMode">Purchase Mode <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="gold" data-sort="goldRate">Gold Rate (Per Gram) <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="gold" data-sort="weightGrams">Weight (g) <span class="sort-ind"></span></th>
+            <th class="sortable" data-table="gold" data-sort="paymentStatus">Payment Status <span class="sort-ind"></span></th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -243,9 +246,9 @@
       <table>
         <thead>
           <tr>
-            <th>Type of Fund</th>
-            <th>Asset Class / Type</th>
-            <th class="num">Current Status</th>
+            <th class="sortable" data-table="updater" data-sort="typeOfFund">Type of Fund <span class="sort-ind"></span></th>
+            <th class="sortable" data-table="updater" data-sort="assetClassType">Asset Class / Type <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="updater" data-sort="financialStatus">Current Status <span class="sort-ind"></span></th>
             <th>Actions</th>
           </tr>
         </thead>
@@ -370,6 +373,243 @@
         <div class="modal-actions" style="margin-top:16px;">
           <button id="gold-add-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
           <button id="gold-add-submit" class="btn btn-primary" type="submit">+ Add Purchase</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Tab 5: Vehicle Loan -->
+  <section id="tab-vehicle-loan" class="tab-panel" role="tabpanel">
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <span class="subtitle">Manage and inspect your vehicle loan summary details</span>
+      </div>
+      <div class="toolbar-actions">
+        <button id="vehicle-loan-add-payment-btn" class="btn btn-primary" type="button">+ Add Loan Payment Details</button>
+        <button id="vehicle-loan-print-btn" class="btn" type="button">Print</button>
+        <button id="vehicle-loan-refresh-btn" class="btn" type="button">Refresh</button>
+      </div>
+    </div>
+
+    <div id="vehicle-loan-status-banner" class="banner hidden"></div>
+
+    <div class="card gold-scheme-card">
+      <div id="vehicle-loan-stored-section">
+        <div class="gold-scheme-header">
+          <h2 class="section-title" style="margin:0;">Loan Details</h2>
+          <div class="gold-scheme-actions">
+            <button id="vehicle-loan-edit-btn" class="btn btn-sm" type="button">Edit</button>
+          </div>
+        </div>
+        <div class="gold-scheme-grid" id="vehicle-loan-grid">
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">Borrower Name</span>
+          <span id="vl-borrower-name" class="gold-field-val">--</span>
+        </div>
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">Loan Account No</span>
+          <span id="vl-loan-account-no" class="gold-field-val">--</span>
+        </div>
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">Vehicle Details</span>
+          <span id="vl-vehicle-details" class="gold-field-val">--</span>
+        </div>
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">Branch / IFSC</span>
+          <span id="vl-branch-ifsc" class="gold-field-val">--</span>
+        </div>
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">Sanction Date</span>
+          <span id="vl-sanction-date" class="gold-field-val">--</span>
+        </div>
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">Sanction Amount</span>
+          <span id="vl-sanction-amount" class="gold-field-val">--</span>
+        </div>
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">Interest Rate (p.a.)</span>
+          <span id="vl-interest-rate" class="gold-field-val">--</span>
+        </div>
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">Loan Tenure</span>
+          <span id="vl-loan-tenure" class="gold-field-val">--</span>
+        </div>
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">Monthly EMI</span>
+          <span id="vl-monthly-emi" class="gold-field-val">--</span>
+        </div>
+        <div class="gold-scheme-field">
+          <span class="gold-field-label">First Installment Date</span>
+          <span id="vl-first-installment-date" class="gold-field-val">--</span>
+        </div>
+      </div>
+      </div>
+
+      <hr class="loan-summary-divider" />
+
+      <div id="vehicle-loan-calculated-section">
+        <h2 class="section-title loan-subsection-title">Calculated Payment Breakdown</h2>
+        <h3 class="gold-field-label" style="margin:10px 0 8px;">Completed</h3>
+        <div class="gold-scheme-grid" id="vehicle-loan-completed-grid">
+          <div class="gold-scheme-field">
+            <span class="gold-field-label">Principal Payment</span>
+            <span id="vl-comp-principal" class="gold-field-val">--</span>
+          </div>
+          <div class="gold-scheme-field">
+            <span class="gold-field-label">Interest Payment</span>
+            <span id="vl-comp-interest" class="gold-field-val">--</span>
+          </div>
+          <div class="gold-scheme-field">
+            <span class="gold-field-label">Total</span>
+            <span id="vl-comp-total" class="gold-field-val">--</span>
+          </div>
+          <div class="gold-scheme-field">
+            <span class="gold-field-label">Transactions</span>
+            <span id="vl-comp-tx" class="gold-field-val">--</span>
+          </div>
+        </div>
+
+        <h3 class="gold-field-label" style="margin:14px 0 8px;">Pending</h3>
+        <div class="gold-scheme-grid" id="vehicle-loan-pending-grid">
+          <div class="gold-scheme-field">
+            <span class="gold-field-label">Principal Payment</span>
+            <span id="vl-pend-principal" class="gold-field-val">--</span>
+          </div>
+          <div class="gold-scheme-field">
+            <span class="gold-field-label">Interest Payment</span>
+            <span id="vl-pend-interest" class="gold-field-val">--</span>
+          </div>
+          <div class="gold-scheme-field">
+            <span class="gold-field-label">Total</span>
+            <span id="vl-pend-total" class="gold-field-val">--</span>
+          </div>
+          <div class="gold-scheme-field">
+            <span class="gold-field-label">Transactions</span>
+            <span id="vl-pend-tx" class="gold-field-val">--</span>
+          </div>
+        </div>
+        <div id="vl-pend-warning" class="banner warning hidden" style="margin-top:10px;"></div>
+      </div>
+    </div>
+
+    <h2 class="section-title">Loan Payment History</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th class="sortable" data-table="loanPayments" data-sort="paymentDate">Payment Date <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="loanPayments" data-sort="emiAmount">EMI Amount <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="loanPayments" data-sort="interestPayment">Interest Payment <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="loanPayments" data-sort="principalPayment">Principal Payment <span class="sort-ind"></span></th>
+            <th class="sortable" data-table="loanPayments" data-sort="status">Status <span class="sort-ind"></span></th>
+            <th class="sortable" data-table="loanPayments" data-sort="notes">Notes <span class="sort-ind"></span></th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="vehicle-loan-payments-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div id="vehicle-loan-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="vehicle-loan-modal-title">
+    <div class="modal-dialog card creation-modal-dialog">
+      <div class="modal-header">
+        <h3 id="vehicle-loan-modal-title" class="modal-title" style="margin:0;">Edit Vehicle Loan Details</h3>
+        <button id="vehicle-loan-close-btn" class="modal-close-btn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="vehicle-loan-modal-banner" class="banner hidden"></div>
+      <form id="vehicle-loan-form" novalidate>
+        <div class="updater-form-grid">
+          <div class="field-group">
+            <label for="vl-in-borrower">Borrower Name</label>
+            <input id="vl-in-borrower" type="text" required />
+          </div>
+          <div class="field-group">
+            <label for="vl-in-account">Loan Account No</label>
+            <input id="vl-in-account" type="text" required />
+          </div>
+          <div class="field-group">
+            <label for="vl-in-vehicle">Vehicle Details</label>
+            <input id="vl-in-vehicle" type="text" required />
+          </div>
+          <div class="field-group">
+            <label for="vl-in-branch">Branch / IFSC</label>
+            <input id="vl-in-branch" type="text" required />
+          </div>
+          <div class="field-group">
+            <label for="vl-in-sanction-date">Sanction Date</label>
+            <input id="vl-in-sanction-date" type="date" required />
+          </div>
+          <div class="field-group">
+            <label for="vl-in-sanction-amount">Sanction Amount</label>
+            <input id="vl-in-sanction-amount" type="number" step="0.01" min="0.01" required />
+          </div>
+          <div class="field-group">
+            <label for="vl-in-interest-rate">Interest Rate (p.a.)</label>
+            <input id="vl-in-interest-rate" type="text" placeholder="e.g. 8.75 or 8.5, 8.75, 9.0" required />
+          </div>
+          <div class="field-group">
+            <label for="vl-in-tenure">Loan Tenure</label>
+            <input id="vl-in-tenure" type="text" placeholder="e.g. 60 Months" required />
+          </div>
+          <div class="field-group">
+            <label for="vl-in-emi">Monthly EMI</label>
+            <input id="vl-in-emi" type="number" step="0.01" min="0.01" required />
+          </div>
+          <div class="field-group">
+            <label for="vl-in-first-emi-date">First Installment Date</label>
+            <input id="vl-in-first-emi-date" type="date" required />
+          </div>
+        </div>
+        <div class="modal-actions" style="margin-top:16px;">
+          <button id="vehicle-loan-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="vehicle-loan-save-btn" class="btn btn-primary" type="submit">Save Loan Details</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="vehicle-loan-payment-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="vl-pay-modal-title">
+    <div class="modal-dialog card creation-modal-dialog">
+      <div class="modal-header">
+        <h3 id="vl-pay-modal-title" class="modal-title" style="margin:0;">Add Loan Payment Details</h3>
+        <button id="vl-pay-close-btn" class="modal-close-btn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="vl-pay-modal-banner" class="banner hidden"></div>
+      <form id="vl-pay-form" novalidate>
+        <div class="updater-form-grid">
+          <div class="field-group">
+            <label for="vl-pay-date">Payment Date</label>
+            <input id="vl-pay-date" type="date" required />
+          </div>
+          <div class="field-group">
+            <label for="vl-pay-emi">EMI Amount</label>
+            <input id="vl-pay-emi" type="number" step="0.01" min="0.01" required />
+          </div>
+          <div class="field-group">
+            <label for="vl-pay-principal">Principal Payment</label>
+            <input id="vl-pay-principal" type="number" step="0.01" min="0" required />
+          </div>
+          <div class="field-group">
+            <label for="vl-pay-interest">Interest Payment</label>
+            <input id="vl-pay-interest" type="number" step="0.01" min="0" required />
+          </div>
+          <div class="field-group">
+            <label for="vl-pay-status">Status</label>
+            <select id="vl-pay-status" required>
+              <option value="Completed">Completed</option>
+              <option value="Pending">Pending</option>
+              <option value="Inprogress">Inprogress</option>
+            </select>
+          </div>
+          <div class="field-group" style="grid-column: 1 / -1;">
+            <label for="vl-pay-notes">Notes (optional)</label>
+            <textarea id="vl-pay-notes" rows="2" placeholder="Optional payment reference or remarks"></textarea>
+          </div>
+        </div>
+        <div class="modal-actions" style="margin-top:16px;">
+          <button id="vl-pay-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="vl-pay-save-btn" class="btn btn-primary" type="submit">+ Save Payment</button>
         </div>
       </form>
     </div>

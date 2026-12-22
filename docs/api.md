@@ -48,6 +48,12 @@ All backend APIs are standardized under `/api/v1/`.
 | `POST` | `/api/v1/gold-purchase/entries` | **Secured** (`@finance_auth_required`) | Creates a Gold Purchase entry (authoritatively computes `weightGrams = round(purchaseAmount / goldRate, 4)` on the server). Used by **Gold Purchase** Add modal & Postman/scripts. | `modules/gold_purchase.py` |
 | `PUT` | `/api/v1/gold-purchase/entries/<int:entry_id>` | **Secured** (`@finance_auth_required`) | Updates a Gold Purchase entry by ID and recalculates `weightGrams` on the server. Used by **Gold Purchase** inline Edit & Postman/scripts. | `modules/gold_purchase.py` |
 | `DELETE` | `/api/v1/gold-purchase/entries/<int:entry_id>` | **Secured** (`@finance_auth_required`) | Deletes a Gold Purchase entry by ID. Used by **Gold Purchase** row Delete & Postman/scripts. | `modules/gold_purchase.py` |
+| `GET` | `/api/v1/finance/vehicle-loan` | **Secured** (`@finance_auth_required`) | Retrieves the Vehicle Loan Summary details (decrypting sensitive fields). Used by **Vehicle Loan** tab & Postman/scripts. | `modules/vehicle_loan.py` |
+| `PUT` / `POST` | `/api/v1/finance/vehicle-loan` | **Secured** (`@finance_auth_required`) | Creates or updates the Vehicle Loan Summary details (encrypting sensitive fields at rest; no DELETE endpoint). Used by **Vehicle Loan** Edit modal & Postman/scripts. | `modules/vehicle_loan.py` |
+| `GET` | `/api/v1/finance/vehicle-loan/payments` | **Secured** (`@finance_auth_required`) | Lists all Vehicle Loan Payment History entries ordered by `paymentDate` ascending (decrypting sensitive fields). Used by **Vehicle Loan** tab & Postman/scripts. | `modules/vehicle_loan.py` |
+| `POST` | `/api/v1/finance/vehicle-loan/payments` | **Secured** (`@finance_auth_required`) | Creates a Vehicle Loan Payment History entry (encrypting `emiAmount`, `interestPayment`, `principalPayment`, and `notes` at rest). Used by **Add Loan Payment Details** modal & Postman/scripts. | `modules/vehicle_loan.py` |
+| `PUT` | `/api/v1/finance/vehicle-loan/payments/<int:payment_id>` | **Secured** (`@finance_auth_required`) | Updates a Vehicle Loan Payment History entry by ID (encrypting sensitive fields at rest). Used by **Loan Payment History** row Edit modal & Postman/scripts. | `modules/vehicle_loan.py` |
+| `DELETE` | `/api/v1/finance/vehicle-loan/payments/<int:payment_id>` | **Secured** (`@finance_auth_required`) | Deletes a Vehicle Loan Payment History entry by ID. Used by **Loan Payment History** row Delete & Postman/scripts. | `modules/vehicle_loan.py` |
 
 ---
 

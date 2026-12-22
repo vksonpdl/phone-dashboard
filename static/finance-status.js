@@ -41,6 +41,9 @@
     sort: {
       fund: { col: null, dir: "desc" },
       asset: { col: null, dir: "desc" },
+      gold: { col: null, dir: "asc" },
+      updater: { col: null, dir: "asc" },
+      loanPayments: { col: "paymentDate", dir: "asc" },
     },
     lookups: { typeOfFund: [], assetClassType: [] },
     lookupsLoaded: false,
@@ -275,6 +278,8 @@
       loadGoldPurchase();
     } else if (targetTab === "prompts") {
       loadPrompts();
+    } else if (targetTab === "vehicle-loan") {
+      loadVehicleLoan();
     }
   }
 
@@ -848,14 +853,31 @@
       const col = th.dataset.sort;
       const cfg = state.sort[tbl];
       if (!cfg) return;
-      const isTextCol = col === "fund" || col === "typeOfFund" || col === "assetClassType";
+      const isTextOrDateAscDefault =
+        col === "fund" ||
+        col === "typeOfFund" ||
+        col === "assetClassType" ||
+        col === "purchaseDate" ||
+        col === "purchaseMode" ||
+        col === "paymentStatus" ||
+        col === "paymentDate" ||
+        col === "status" ||
+        col === "notes";
       if (cfg.col === col) {
         cfg.dir = cfg.dir === "desc" ? "asc" : "desc";
       } else {
         cfg.col = col;
-        cfg.dir = isTextCol ? "asc" : "desc";
+        cfg.dir = isTextOrDateAscDefault ? "asc" : "desc";
       }
-      renderSummary();
+      if (tbl === "gold") {
+        renderGoldEntries();
+      } else if (tbl === "updater") {
+        renderUpdaterRecords();
+      } else if (tbl === "loanPayments") {
+        renderVehicleLoanPayments();
+      } else {
+        renderSummary();
+      }
     });
   });
 
@@ -1040,7 +1062,8 @@
       return;
     }
 
-    state.updaterRecords.forEach((rec) => {
+    const sortedRecords = sortRows(state.updaterRecords, state.sort.updater);
+    sortedRecords.forEach((rec) => {
       const tr = document.createElement("tr");
       const isEditing = state.editingRecordId === rec.id;
 
@@ -1106,6 +1129,7 @@
       tr.append(tdFund, tdAsset, tdStatus, tdActions);
       updaterRecordsBody.appendChild(tr);
     });
+    updateSortIndicators();
   }
 
   async function handleUpdateRecord(rec, rawValue) {
@@ -1840,7 +1864,8 @@
       return;
     }
 
-    entries.forEach((entry, idx) => {
+    const sortedEntries = sortRows(entries, state.sort.gold);
+    sortedEntries.forEach((entry, idx) => {
       const tr = document.createElement("tr");
       if (state.gold.editingEntryId === entry.id) {
         let rowWeightManual = true;
@@ -2052,6 +2077,7 @@
       <td colspan="2"></td>
     `;
     goldEntriesFoot.appendChild(footTr);
+    updateSortIndicators();
     renderGoldPurchaseChart();
   }
 
@@ -2308,10 +2334,20 @@
     goldAddWeightPreview.textContent = w ? `${w} g` : "0.0000 g";
   }
 
+  function localTodayIsoDate() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
   function resetGoldAddForm() {
     if (goldAddForm) goldAddForm.reset();
+    if (goldAddDate) goldAddDate.value = localTodayIsoDate();
+    if (goldAddAmount) goldAddAmount.value = "12000";
     clearBanner(goldModalBanner);
-    if (goldAddWeightPreview) goldAddWeightPreview.textContent = "0.0000 g";
+    syncAddWeightPreview();
   }
 
   const goldModalCtrl = setupModalDialog({
@@ -2375,6 +2411,592 @@
         await loadGoldPurchase();
       } catch (err) {
         setBanner(goldModalBanner, "error", `Network error: ${err.message}`);
+      }
+    });
+  }
+
+  // --- Vehicle Loan Tab ---
+  const vehicleLoanEditBtn = document.getElementById("vehicle-loan-edit-btn");
+  const vehicleLoanPrintBtn = document.getElementById("vehicle-loan-print-btn");
+  const vehicleLoanRefreshBtn = document.getElementById("vehicle-loan-refresh-btn");
+  const vehicleLoanStatusBanner = document.getElementById("vehicle-loan-status-banner");
+  const vehicleLoanModal = document.getElementById("vehicle-loan-modal");
+  const vehicleLoanCloseBtn = document.getElementById("vehicle-loan-close-btn");
+  const vehicleLoanCancelBtn = document.getElementById("vehicle-loan-cancel-btn");
+  const vehicleLoanModalBanner = document.getElementById("vehicle-loan-modal-banner");
+  const vehicleLoanForm = document.getElementById("vehicle-loan-form");
+
+  const vlBorrowerEl = document.getElementById("vl-borrower-name");
+  const vlAccountEl = document.getElementById("vl-loan-account-no");
+  const vlVehicleEl = document.getElementById("vl-vehicle-details");
+  const vlBranchEl = document.getElementById("vl-branch-ifsc");
+  const vlSanctionDateEl = document.getElementById("vl-sanction-date");
+  const vlSanctionAmtEl = document.getElementById("vl-sanction-amount");
+  const vlRateEl = document.getElementById("vl-interest-rate");
+  const vlTenureEl = document.getElementById("vl-loan-tenure");
+  const vlEmiEl = document.getElementById("vl-monthly-emi");
+  const vlFirstEmiDateEl = document.getElementById("vl-first-installment-date");
+
+  const vlInBorrower = document.getElementById("vl-in-borrower");
+  const vlInAccount = document.getElementById("vl-in-account");
+  const vlInVehicle = document.getElementById("vl-in-vehicle");
+  const vlInBranch = document.getElementById("vl-in-branch");
+  const vlInSanctionDate = document.getElementById("vl-in-sanction-date");
+  const vlInSanctionAmt = document.getElementById("vl-in-sanction-amount");
+  const vlInRate = document.getElementById("vl-in-interest-rate");
+  const vlInTenure = document.getElementById("vl-in-tenure");
+  const vlInEmi = document.getElementById("vl-in-emi");
+  const vlInFirstEmiDate = document.getElementById("vl-in-first-emi-date");
+
+  let vehicleLoanCache = {};
+  let vehicleLoanPayments = [];
+  let editingPaymentId = null;
+
+  const vlCompPrincipalEl = document.getElementById("vl-comp-principal");
+  const vlCompInterestEl = document.getElementById("vl-comp-interest");
+  const vlCompTotalEl = document.getElementById("vl-comp-total");
+  const vlCompTxEl = document.getElementById("vl-comp-tx");
+  const vlPendPrincipalEl = document.getElementById("vl-pend-principal");
+  const vlPendInterestEl = document.getElementById("vl-pend-interest");
+  const vlPendTotalEl = document.getElementById("vl-pend-total");
+  const vlPendTxEl = document.getElementById("vl-pend-tx");
+  const vlPendWarningEl = document.getElementById("vl-pend-warning");
+
+  const vehicleLoanPaymentsBody = document.getElementById("vehicle-loan-payments-body");
+  const vlAddPaymentBtn = document.getElementById("vehicle-loan-add-payment-btn");
+  const vlPayModal = document.getElementById("vehicle-loan-payment-modal");
+  const vlPayModalTitle = document.getElementById("vl-pay-modal-title");
+  const vlPayCloseBtn = document.getElementById("vl-pay-close-btn");
+  const vlPayCancelBtn = document.getElementById("vl-pay-cancel-btn");
+  const vlPaySaveBtn = document.getElementById("vl-pay-save-btn");
+  const vlPayModalBanner = document.getElementById("vl-pay-modal-banner");
+  const vlPayForm = document.getElementById("vl-pay-form");
+  const vlPayDate = document.getElementById("vl-pay-date");
+  const vlPayEmi = document.getElementById("vl-pay-emi");
+  const vlPayInterest = document.getElementById("vl-pay-interest");
+  const vlPayPrincipal = document.getElementById("vl-pay-principal");
+  const vlPayStatus = document.getElementById("vl-pay-status");
+  const vlPayNotes = document.getElementById("vl-pay-notes");
+
+  function parseNumericValue(val) {
+    if (val === null || val === undefined || val === "") return NaN;
+    if (typeof val === "number") return Number.isFinite(val) ? val : NaN;
+    const cleaned = String(val).replace(/[₹,%\s]/g, "").trim();
+    if (!cleaned) return NaN;
+    const num = Number(cleaned);
+    return Number.isFinite(num) ? num : NaN;
+  }
+
+  function extractLatestAnnualRate(rateVal) {
+    if (rateVal === null || rateVal === undefined) return null;
+    if (typeof rateVal === "number") return Number.isFinite(rateVal) && rateVal > 0 ? rateVal : null;
+    const parts = String(rateVal)
+      .split(",")
+      .map((p) => parseNumericValue(p))
+      .filter((n) => Number.isFinite(n) && n > 0);
+    return parts.length ? parts[parts.length - 1] : null;
+  }
+
+  function computeVehicleLoanMetrics(loan, payments) {
+    const completed = (payments || []).filter((p) => p.status === "Completed");
+    const completedPrincipal = completed.reduce((s, p) => {
+      const n = parseNumericValue(p.principalPayment);
+      return s + (Number.isFinite(n) ? n : 0);
+    }, 0);
+    const completedInterest = completed.reduce((s, p) => {
+      const n = parseNumericValue(p.interestPayment);
+      return s + (Number.isFinite(n) ? n : 0);
+    }, 0);
+    const completedTotal = completedPrincipal + completedInterest;
+    const completedTx = completed.length;
+
+    const sanctionAmount = parseNumericValue(loan && loan.sanctionAmount);
+    const monthlyEmi = parseNumericValue(loan && loan.monthlyEmi);
+    const annualRate = extractLatestAnnualRate(loan && loan.interestRate);
+
+    if (!(sanctionAmount > 0)) {
+      return {
+        completedPrincipal,
+        completedInterest,
+        completedTotal,
+        completedTx,
+        pendingPrincipal: null,
+        pendingInterest: null,
+        pendingTotal: null,
+        pendingTx: null,
+        warning: null,
+      };
+    }
+
+    const pendingPrincipal = Math.max(0, sanctionAmount - completedPrincipal);
+    if (pendingPrincipal === 0) {
+      return {
+        completedPrincipal,
+        completedInterest,
+        completedTotal,
+        completedTx,
+        pendingPrincipal: 0,
+        pendingInterest: 0,
+        pendingTotal: 0,
+        pendingTx: 0,
+        warning: null,
+      };
+    }
+
+    if (!(monthlyEmi > 0) || !(annualRate > 0)) {
+      return {
+        completedPrincipal,
+        completedInterest,
+        completedTotal,
+        completedTx,
+        pendingPrincipal,
+        pendingInterest: null,
+        pendingTotal: null,
+        pendingTx: null,
+        warning: null,
+      };
+    }
+
+    const rMonthly = annualRate / 100 / 12;
+    let balance = pendingPrincipal;
+    let pendingInterest = 0;
+    let pendingTx = 0;
+    let warning = null;
+
+    while (balance > 0.005 && pendingTx < 600) {
+      const monthInterest = balance * rMonthly;
+      if (monthlyEmi <= monthInterest) {
+        return {
+          completedPrincipal,
+          completedInterest,
+          completedTotal,
+          completedTx,
+          pendingPrincipal,
+          pendingInterest: null,
+          pendingTotal: null,
+          pendingTx: null,
+          warning: `Monthly EMI (₹${fmtCurrency(monthlyEmi)}) is less than or equal to monthly interest (₹${fmtCurrency(monthInterest)}) at ${annualRate}% p.a.; remaining tenure cannot converge.`,
+        };
+      }
+      const principalComp = Math.min(balance, monthlyEmi - monthInterest);
+      pendingInterest += monthInterest;
+      balance -= principalComp;
+      pendingTx += 1;
+    }
+
+    if (balance > 0.005 && pendingTx >= 600) {
+      warning = "Remaining schedule exceeds 600-month cap; showing 600-month estimate.";
+    }
+
+    const roundedPendingInterest = Math.round(pendingInterest * 100) / 100;
+    const pendingTotal = Math.round((pendingPrincipal + roundedPendingInterest) * 100) / 100;
+
+    return {
+      completedPrincipal,
+      completedInterest,
+      completedTotal,
+      completedTx,
+      pendingPrincipal,
+      pendingInterest: roundedPendingInterest,
+      pendingTotal,
+      pendingTx,
+      warning,
+    };
+  }
+
+  function renderVehicleLoanSummaryMetrics() {
+    const m = computeVehicleLoanMetrics(vehicleLoanCache, vehicleLoanPayments);
+    const fmtRs = (v) => (v == null ? "--" : `₹${Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
+    if (vlCompPrincipalEl) vlCompPrincipalEl.textContent = fmtRs(m.completedPrincipal);
+    if (vlCompInterestEl) vlCompInterestEl.textContent = fmtRs(m.completedInterest);
+    if (vlCompTotalEl) vlCompTotalEl.textContent = fmtRs(m.completedTotal);
+    if (vlCompTxEl) vlCompTxEl.textContent = String(m.completedTx);
+
+    if (vlPendPrincipalEl) vlPendPrincipalEl.textContent = fmtRs(m.pendingPrincipal);
+    if (vlPendInterestEl) vlPendInterestEl.textContent = fmtRs(m.pendingInterest);
+    if (vlPendTotalEl) vlPendTotalEl.textContent = fmtRs(m.pendingTotal);
+    if (vlPendTxEl) vlPendTxEl.textContent = m.pendingTx == null ? "--" : String(m.pendingTx);
+
+    if (vlPendWarningEl) {
+      if (m.warning) {
+        setBanner(vlPendWarningEl, "warning", m.warning);
+      } else {
+        clearBanner(vlPendWarningEl);
+      }
+    }
+  }
+
+  function loanPaymentStatusBadgeClass(status) {
+    if (status === "Completed") return "status-badge status-confirmed";
+    if (status === "Pending") return "status-badge status-pending";
+    return "status-badge status-in-progress";
+  }
+
+  function renderVehicleLoanPayments() {
+    if (!vehicleLoanPaymentsBody) return;
+    vehicleLoanPaymentsBody.innerHTML = "";
+    const sorted = sortRows(vehicleLoanPayments, state.sort.loanPayments);
+    if (sorted.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 7;
+      td.className = "empty-msg";
+      td.textContent = "No loan payments recorded yet.";
+      tr.appendChild(td);
+      vehicleLoanPaymentsBody.appendChild(tr);
+      updateSortIndicators();
+      renderVehicleLoanSummaryMetrics();
+      return;
+    }
+
+    sorted.forEach((p) => {
+      const tr = document.createElement("tr");
+      const tdDate = document.createElement("td");
+      tdDate.textContent = p.paymentDate || "--";
+
+      const tdEmi = document.createElement("td");
+      tdEmi.className = "num";
+      tdEmi.textContent = `₹${Number(p.emiAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const tdInt = document.createElement("td");
+      tdInt.className = "num";
+      tdInt.textContent = `₹${Number(p.interestPayment || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const tdPrin = document.createElement("td");
+      tdPrin.className = "num";
+      tdPrin.textContent = `₹${Number(p.principalPayment || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const tdStatus = document.createElement("td");
+      const badge = document.createElement("span");
+      badge.className = loanPaymentStatusBadgeClass(p.status);
+      badge.textContent = p.status;
+      tdStatus.appendChild(badge);
+
+      const tdNotes = document.createElement("td");
+      tdNotes.textContent = p.notes || "--";
+
+      const tdAct = document.createElement("td");
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-sm";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", () => {
+        openEditVehicleLoanPaymentModal(p);
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-sm btn-danger";
+      delBtn.textContent = "Delete";
+      delBtn.style.marginLeft = "6px";
+      delBtn.addEventListener("click", async () => {
+        const confirmed = await requestConfirmation({
+          title: "Confirm Delete Loan Payment",
+          message: `Delete loan payment on ${p.paymentDate} (₹${fmtCurrency(p.emiAmount)})?`,
+          confirmText: "Confirm",
+          confirmClass: "btn btn-danger",
+        });
+        if (!confirmed) return;
+
+        setBanner(vehicleLoanStatusBanner, "info", "Deleting loan payment...");
+        try {
+          const res = await financeFetch(`/api/v1/finance/vehicle-loan/payments/${p.id}`, {
+            method: "DELETE",
+          });
+          const data = await parseJsonResponse(res);
+          if (!res.ok) {
+            setBanner(vehicleLoanStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Delete failed"}`);
+            return;
+          }
+          vehicleLoanPayments = vehicleLoanPayments.filter((item) => item.id !== p.id);
+          renderVehicleLoanPayments();
+          setBanner(vehicleLoanStatusBanner, "success", `Deleted loan payment on ${p.paymentDate}.`);
+          await loadVehicleLoan();
+        } catch (err) {
+          setBanner(vehicleLoanStatusBanner, "error", `Network error: ${err.message}`);
+        }
+      });
+
+      tdAct.append(editBtn, delBtn);
+      tr.append(tdDate, tdEmi, tdInt, tdPrin, tdStatus, tdNotes, tdAct);
+      vehicleLoanPaymentsBody.appendChild(tr);
+    });
+    updateSortIndicators();
+    renderVehicleLoanSummaryMetrics();
+  }
+
+  function resetVehicleLoanPaymentForm() {
+    editingPaymentId = null;
+    if (vlPayForm) vlPayForm.reset();
+    if (vlPayModalTitle) vlPayModalTitle.textContent = "Add Loan Payment Details";
+    if (vlPaySaveBtn) vlPaySaveBtn.textContent = "+ Save Payment";
+    if (vlPayDate) vlPayDate.value = localTodayIsoDate();
+    if (vlPayEmi) {
+      const emiVal = vehicleLoanCache && vehicleLoanCache.monthlyEmi;
+      vlPayEmi.value = emiVal != null && Number(emiVal) > 0 ? String(emiVal) : "";
+    }
+    if (vlPayStatus) vlPayStatus.value = "Completed";
+    clearBanner(vlPayModalBanner);
+  }
+
+  function computeVehicleLoanInterest(emiVal, principalVal) {
+    const emi = parseNumericValue(emiVal);
+    const principal = parseNumericValue(principalVal);
+    if (!Number.isFinite(emi) || !(emi > 0) || !Number.isFinite(principal) || principal < 0) {
+      return null;
+    }
+    return Math.max(0, Math.round((emi - principal) * 100) / 100).toFixed(2);
+  }
+
+  function autoComputeVehicleLoanInterest() {
+    if (!vlPayEmi || !vlPayPrincipal || !vlPayInterest) return;
+    const computed = computeVehicleLoanInterest(vlPayEmi.value, vlPayPrincipal.value);
+    if (computed !== null) {
+      vlPayInterest.value = computed;
+    }
+  }
+
+  if (vlPayEmi) {
+    vlPayEmi.addEventListener("input", autoComputeVehicleLoanInterest);
+  }
+  if (vlPayPrincipal) {
+    vlPayPrincipal.addEventListener("input", autoComputeVehicleLoanInterest);
+  }
+
+  function openEditVehicleLoanPaymentModal(payment) {
+    vlPayModalCtrl.open();
+    editingPaymentId = payment.id;
+    if (vlPayModalTitle) vlPayModalTitle.textContent = "Edit Loan Payment Details";
+    if (vlPaySaveBtn) vlPaySaveBtn.textContent = "Save Changes";
+    if (vlPayDate) vlPayDate.value = payment.paymentDate || "";
+    if (vlPayEmi) vlPayEmi.value = payment.emiAmount != null ? String(payment.emiAmount) : "";
+    if (vlPayInterest) vlPayInterest.value = payment.interestPayment != null ? String(payment.interestPayment) : "";
+    if (vlPayPrincipal) vlPayPrincipal.value = payment.principalPayment != null ? String(payment.principalPayment) : "";
+    if (vlPayStatus) vlPayStatus.value = payment.status || "Completed";
+    if (vlPayNotes) vlPayNotes.value = payment.notes || "";
+  }
+
+  const vlPayModalCtrl = setupModalDialog({
+    modal: vlPayModal,
+    openBtn: vlAddPaymentBtn,
+    closeBtn: vlPayCloseBtn,
+    cancelBtn: vlPayCancelBtn,
+    onOpen: () => {
+      if (vlPayDate) vlPayDate.focus();
+    },
+    onReset: resetVehicleLoanPaymentForm,
+  });
+
+  if (vlPayForm) {
+    vlPayForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearBanner(vlPayModalBanner);
+      const payload = {
+        paymentDate: vlPayDate ? vlPayDate.value : "",
+        emiAmount: parseFloat(vlPayEmi ? vlPayEmi.value : ""),
+        interestPayment: parseFloat(vlPayInterest ? vlPayInterest.value : ""),
+        principalPayment: parseFloat(vlPayPrincipal ? vlPayPrincipal.value : ""),
+        status: vlPayStatus ? vlPayStatus.value : "",
+        notes: (vlPayNotes ? vlPayNotes.value : "").trim(),
+      };
+      if (
+        !payload.paymentDate ||
+        !(payload.emiAmount > 0) ||
+        !(payload.interestPayment >= 0) ||
+        !(payload.principalPayment >= 0) ||
+        !payload.status
+      ) {
+        setBanner(vlPayModalBanner, "error", "Please enter valid Payment Date, positive EMI Amount, non-negative Interest/Principal payments, and Status.");
+        return;
+      }
+
+      const isEdit = editingPaymentId !== null;
+      const confirmed = await requestConfirmation({
+        title: isEdit ? "Confirm Update Loan Payment" : "Confirm Add Loan Payment",
+        message: `${isEdit ? "Update" : "Save"} loan payment of ₹${fmtCurrency(payload.emiAmount)} on ${payload.paymentDate} (${payload.status})?`,
+        confirmText: "Confirm",
+        confirmClass: "btn btn-primary",
+      });
+      if (!confirmed) return;
+
+      setBanner(vlPayModalBanner, "info", isEdit ? "Updating loan payment..." : "Saving loan payment...");
+      try {
+        const url = isEdit
+          ? `/api/v1/finance/vehicle-loan/payments/${editingPaymentId}`
+          : "/api/v1/finance/vehicle-loan/payments";
+        const res = await financeFetch(url, {
+          method: isEdit ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await parseJsonResponse(res);
+        if (!res.ok) {
+          setBanner(vlPayModalBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Save failed"}`);
+          return;
+        }
+        if (isEdit) {
+          vehicleLoanPayments = vehicleLoanPayments.map((item) => (item.id === data.id ? data : item));
+        } else {
+          vehicleLoanPayments = [...vehicleLoanPayments, data];
+        }
+        renderVehicleLoanPayments();
+        vlPayModalCtrl.close();
+        setBanner(
+          vehicleLoanStatusBanner,
+          "success",
+          `${isEdit ? "Updated" : "Saved"} loan payment for ${data.paymentDate}.`
+        );
+        await loadVehicleLoan();
+      } catch (err) {
+        setBanner(vlPayModalBanner, "error", `Network error: ${err.message}`);
+      }
+    });
+  }
+
+  function renderVehicleLoan(data) {
+    const d = data || {};
+    vehicleLoanCache = d;
+    if (vlBorrowerEl) vlBorrowerEl.textContent = d.borrowerName || "--";
+    if (vlAccountEl) vlAccountEl.textContent = d.loanAccountNo || "--";
+    if (vlVehicleEl) vlVehicleEl.textContent = d.vehicleDetails || "--";
+    if (vlBranchEl) vlBranchEl.textContent = d.branchIfsc || "--";
+    if (vlSanctionDateEl) vlSanctionDateEl.textContent = d.sanctionDate || "--";
+    if (vlSanctionAmtEl) vlSanctionAmtEl.textContent = d.sanctionAmount != null ? `₹${fmtCurrency(d.sanctionAmount)}` : "--";
+    if (vlRateEl) {
+      if (d.interestRate == null || d.interestRate === "") {
+        vlRateEl.textContent = "--";
+      } else if (typeof d.interestRate === "number") {
+        vlRateEl.textContent = `${Number(d.interestRate).toFixed(2)}%`;
+      } else {
+        vlRateEl.textContent = String(d.interestRate);
+      }
+    }
+    if (vlTenureEl) vlTenureEl.textContent = d.loanTenure || "--";
+    if (vlEmiEl) vlEmiEl.textContent = d.monthlyEmi != null ? `₹${fmtCurrency(d.monthlyEmi)}` : "--";
+    if (vlFirstEmiDateEl) vlFirstEmiDateEl.textContent = d.firstInstallmentDate || "--";
+    renderVehicleLoanSummaryMetrics();
+  }
+
+  function populateVehicleLoanForm() {
+    const d = vehicleLoanCache || {};
+    if (vlInBorrower) vlInBorrower.value = d.borrowerName || "";
+    if (vlInAccount) vlInAccount.value = d.loanAccountNo || "";
+    if (vlInVehicle) vlInVehicle.value = d.vehicleDetails || "";
+    if (vlInBranch) vlInBranch.value = d.branchIfsc || "";
+    if (vlInSanctionDate) vlInSanctionDate.value = d.sanctionDate || "";
+    if (vlInSanctionAmt) vlInSanctionAmt.value = d.sanctionAmount != null ? String(d.sanctionAmount) : "";
+    if (vlInRate) vlInRate.value = d.interestRate != null ? String(d.interestRate) : "";
+    if (vlInTenure) vlInTenure.value = d.loanTenure || "";
+    if (vlInEmi) vlInEmi.value = d.monthlyEmi != null ? String(d.monthlyEmi) : "";
+    if (vlInFirstEmiDate) vlInFirstEmiDate.value = d.firstInstallmentDate || "";
+    clearBanner(vehicleLoanModalBanner);
+  }
+
+  async function loadVehicleLoan() {
+    setBanner(vehicleLoanStatusBanner, "info", "Loading vehicle loan details...");
+    try {
+      const [loanRes, payRes] = await Promise.all([
+        financeFetch("/api/v1/finance/vehicle-loan"),
+        financeFetch("/api/v1/finance/vehicle-loan/payments"),
+      ]);
+      const loanData = await parseJsonResponse(loanRes);
+      const payData = await parseJsonResponse(payRes);
+      if (!loanRes.ok) {
+        setBanner(vehicleLoanStatusBanner, "error", `API Error (HTTP ${loanRes.status}): ${loanData.error || "Failed to load vehicle loan"}`);
+        return;
+      }
+      if (!payRes.ok) {
+        setBanner(vehicleLoanStatusBanner, "error", `API Error (HTTP ${payRes.status}): ${payData.error || "Failed to load loan payments"}`);
+        return;
+      }
+      renderVehicleLoan(loanData);
+      vehicleLoanPayments = Array.isArray(payData.items) ? payData.items : [];
+      renderVehicleLoanPayments();
+      clearBanner(vehicleLoanStatusBanner);
+    } catch (err) {
+      setBanner(vehicleLoanStatusBanner, "error", `Network error: ${err.message}`);
+    }
+  }
+
+  const vehicleLoanModalCtrl = setupModalDialog({
+    modal: vehicleLoanModal,
+    openBtn: vehicleLoanEditBtn,
+    closeBtn: vehicleLoanCloseBtn,
+    cancelBtn: vehicleLoanCancelBtn,
+    onOpen: () => {
+      populateVehicleLoanForm();
+      if (vlInBorrower) vlInBorrower.focus();
+    },
+    onReset: populateVehicleLoanForm,
+  });
+
+  if (vehicleLoanPrintBtn) {
+    vehicleLoanPrintBtn.addEventListener("click", () => {
+      window.print();
+    });
+  }
+
+  if (vehicleLoanRefreshBtn) {
+    vehicleLoanRefreshBtn.addEventListener("click", loadVehicleLoan);
+  }
+
+  if (vehicleLoanForm) {
+    vehicleLoanForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearBanner(vehicleLoanModalBanner);
+      const payload = {
+        borrowerName: (vlInBorrower ? vlInBorrower.value : "").trim(),
+        loanAccountNo: (vlInAccount ? vlInAccount.value : "").trim(),
+        vehicleDetails: (vlInVehicle ? vlInVehicle.value : "").trim(),
+        branchIfsc: (vlInBranch ? vlInBranch.value : "").trim(),
+        sanctionDate: vlInSanctionDate ? vlInSanctionDate.value : "",
+        sanctionAmount: parseFloat(vlInSanctionAmt ? vlInSanctionAmt.value : ""),
+        interestRate: (vlInRate ? vlInRate.value : "").trim(),
+        loanTenure: (vlInTenure ? vlInTenure.value : "").trim(),
+        monthlyEmi: parseFloat(vlInEmi ? vlInEmi.value : ""),
+        firstInstallmentDate: vlInFirstEmiDate ? vlInFirstEmiDate.value : "",
+      };
+      if (
+        !payload.borrowerName ||
+        !payload.loanAccountNo ||
+        !payload.vehicleDetails ||
+        !payload.branchIfsc ||
+        !payload.sanctionDate ||
+        !(payload.sanctionAmount > 0) ||
+        !(extractLatestAnnualRate(payload.interestRate) > 0) ||
+        !payload.loanTenure ||
+        !(payload.monthlyEmi > 0) ||
+        !payload.firstInstallmentDate
+      ) {
+        setBanner(vehicleLoanModalBanner, "error", "All 10 Vehicle Loan fields are required with positive numeric amounts/rate.");
+        return;
+      }
+
+      const confirmed = await requestConfirmation({
+        title: "Confirm Save Vehicle Loan",
+        message: `Save Vehicle Loan details for ${payload.borrowerName} (${payload.vehicleDetails})?`,
+        confirmText: "Confirm",
+        confirmClass: "btn btn-primary",
+      });
+      if (!confirmed) return;
+
+      setBanner(vehicleLoanModalBanner, "info", "Saving vehicle loan details...");
+      try {
+        const res = await financeFetch("/api/v1/finance/vehicle-loan", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await parseJsonResponse(res);
+        if (!res.ok) {
+          setBanner(vehicleLoanModalBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Save failed"}`);
+          return;
+        }
+        renderVehicleLoan(data);
+        vehicleLoanModalCtrl.close();
+        setBanner(vehicleLoanStatusBanner, "success", "Saved Vehicle Loan details.");
+      } catch (err) {
+        setBanner(vehicleLoanModalBanner, "error", `Network error: ${err.message}`);
       }
     });
   }
