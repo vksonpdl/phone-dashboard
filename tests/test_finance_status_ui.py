@@ -362,6 +362,9 @@ class TestFinanceStatusUI(unittest.TestCase):
         self.assertLess(modal_sec.index('id="vl-pay-emi"'), modal_sec.index('id="vl-pay-principal"'))
         self.assertLess(modal_sec.index('id="vl-pay-principal"'), modal_sec.index('id="vl-pay-interest"'))
         self.assertIn("computeVehicleLoanInterest", js)
+        self.assertIn("function generateProjectedVehicleLoanPayments(", js)
+        self.assertIn("function openInsertProjectedPaymentModal(", js)
+        self.assertIn('insertBtn.textContent = "Insert"', js)
 
 
 if __name__ == "__main__":

@@ -437,6 +437,30 @@ const results = {
   autoInterestNormal: computeVehicleLoanInterest("24765.50", "16365.50"),
   autoInterestClamped: computeVehicleLoanInterest("20000", "25000"),
   autoInterestInvalid: computeVehicleLoanInterest("", "10000"),
+  lastEmiRolloverAndPrepayExcluded: computeVehicleLoanMetrics(
+    { sanctionAmount: 30000, monthlyEmi: 10000, interestRate: "12%", firstInstallmentDate: "2026-01-10" },
+    [
+      { status: "Completed", paymentDate: "2026-12-14", principalPayment: 5000, interestPayment: 300 },
+      { status: "Completed", paymentDate: "2027-01-05", principalPayment: 5000, interestPayment: null },
+      { status: "Completed", paymentDate: "2027-01-06", principalPayment: 0, interestPayment: 0 },
+      { status: "Pending", paymentDate: "2027-02-10", principalPayment: 10000, interestPayment: 200 }
+    ]
+  ),
+  lastEmiFallback: computeVehicleLoanMetrics(
+    { sanctionAmount: 20000, monthlyEmi: 10500, interestRate: "12%", firstInstallmentDate: "2026-01-10" },
+    []
+  ),
+  futureSchedule: generateProjectedVehicleLoanPayments(
+    { sanctionAmount: 25000, monthlyEmi: 11746, interestRate: "12%", firstInstallmentDate: "2026-01-10" },
+    [
+      { status: "Completed", paymentDate: "2026-12-10", principalPayment: 5000, interestPayment: 200 },
+      { status: "Completed", paymentDate: "2027-01-05", principalPayment: 0, interestPayment: 0 }
+    ]
+  ),
+  futureScheduleZero: generateProjectedVehicleLoanPayments(
+    { sanctionAmount: 10000, monthlyEmi: 5000, interestRate: "12%", firstInstallmentDate: "2026-01-10" },
+    [{ status: "Completed", paymentDate: "2026-02-10", principalPayment: 10000, interestPayment: 100 }]
+  ),
 };
 console.log(JSON.stringify(results));
 """
@@ -479,6 +503,39 @@ console.log(JSON.stringify(results));
         self.assertEqual(out["autoInterestNormal"], "8400.00")
         self.assertEqual(out["autoInterestClamped"], "0.00")
         self.assertIsNone(out["autoInterestInvalid"])
+
+        self.assertIsNone(zp["pendingLastEmiDate"])
+        ler = out["lastEmiRolloverAndPrepayExcluded"]
+        # Remaining 20,000 at 12% p.a. with 10,000 EMI takes 3 installments; anchor 2026-12 + 3 -> 2027-03-10
+        self.assertEqual(ler["pendingTx"], 3)
+        self.assertEqual(ler["pendingLastEmiDate"], "2027-03-10")
+
+        lef = out["lastEmiFallback"]
+        # Anchor fallback: 2026-01 - 1 month = 2025-12; + 2 installments -> 2026-02-10
+        self.assertEqual(lef["pendingTx"], 2)
+        self.assertEqual(lef["pendingLastEmiDate"], "2026-02-10")
+
+        fs = out["futureSchedule"]
+        # Remaining 20,000 at 12% p.a. with 11,746 EMI -> 2 installments:
+        # Row 0: 2027-01-10, interest=200.00, principal=11546.00, emi=11746.00, isFirstProjected=True
+        # Row 1: 2027-02-10, remaining=8454.00, interest=84.54, principal=8454.00, emi=8538.54, isFirstProjected=False
+        self.assertEqual(len(fs), 2)
+        self.assertEqual(fs[0]["paymentDate"], "2027-01-10")
+        self.assertEqual(fs[0]["emiAmount"], 11746.0)
+        self.assertEqual(fs[0]["interestPayment"], 200.0)
+        self.assertEqual(fs[0]["principalPayment"], 11546.0)
+        self.assertEqual(fs[0]["status"], "Pending")
+        self.assertEqual(fs[0]["notes"], "Future Payment")
+        self.assertTrue(fs[0]["isProjected"])
+        self.assertTrue(fs[0]["isFirstProjected"])
+
+        self.assertEqual(fs[1]["paymentDate"], "2027-02-10")
+        self.assertEqual(fs[1]["interestPayment"], 84.54)
+        self.assertEqual(fs[1]["principalPayment"], 8454.0)
+        self.assertEqual(fs[1]["emiAmount"], 8538.54)
+        self.assertFalse(fs[1]["isFirstProjected"])
+
+        self.assertEqual(out["futureScheduleZero"], [])
 
 
 if __name__ == "__main__":
