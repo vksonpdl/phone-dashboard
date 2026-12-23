@@ -2497,6 +2497,110 @@
     return parts.length ? parts[parts.length - 1] : null;
   }
 
+  function resolveVehicleLoanAnchorYearMonth(loan, payments) {
+    const ymPattern = /^(\d{4})-(\d{2})/;
+    let anchorYear = null;
+    let anchorMonth = null;
+    let maxPaymentDate = "";
+
+    (payments || []).forEach((p) => {
+      if (!p || p.status !== "Completed") return;
+      if (p.interestPayment === null || p.interestPayment === undefined || p.interestPayment === "") return;
+      const interestVal = parseNumericValue(p.interestPayment);
+      if (!Number.isFinite(interestVal) || !(interestVal > 0)) return;
+      const dStr = String(p.paymentDate || "").trim();
+      const match = dStr.match(ymPattern);
+      if (!match) return;
+      if (!maxPaymentDate || dStr > maxPaymentDate) {
+        maxPaymentDate = dStr;
+        anchorYear = parseInt(match[1], 10);
+        anchorMonth = parseInt(match[2], 10);
+      }
+    });
+
+    if (anchorYear === null || anchorMonth === null) {
+      const firstMatch = String((loan && loan.firstInstallmentDate) || "").trim().match(ymPattern);
+      if (!firstMatch) return null;
+      const firstTotalMonths = parseInt(firstMatch[1], 10) * 12 + (parseInt(firstMatch[2], 10) - 1) - 1;
+      anchorYear = Math.floor(firstTotalMonths / 12);
+      anchorMonth = (firstTotalMonths % 12) + 1;
+    }
+
+    return { anchorYear, anchorMonth };
+  }
+
+  function addMonthsToYearMonth10(anchorYear, anchorMonth, offsetMonths) {
+    const targetTotalMonths = anchorYear * 12 + (anchorMonth - 1) + offsetMonths;
+    const outYear = Math.floor(targetTotalMonths / 12);
+    const outMonth = (targetTotalMonths % 12) + 1;
+    return `${outYear}-${String(outMonth).padStart(2, "0")}-10`;
+  }
+
+  function computeProjectedLastEmiDate(loan, payments, pendingTx) {
+    if (!(pendingTx > 0)) return null;
+    const anchor = resolveVehicleLoanAnchorYearMonth(loan, payments);
+    if (!anchor) return null;
+    return addMonthsToYearMonth10(anchor.anchorYear, anchor.anchorMonth, pendingTx);
+  }
+
+  function generateProjectedVehicleLoanPayments(loan, payments) {
+    const sanctionAmount = parseNumericValue(loan && loan.sanctionAmount);
+    const monthlyEmi = parseNumericValue(loan && loan.monthlyEmi);
+    const annualRate = extractLatestAnnualRate(loan && loan.interestRate);
+    if (!(sanctionAmount > 0) || !(monthlyEmi > 0) || !(annualRate > 0)) return [];
+
+    const completedPrincipal = (payments || [])
+      .filter((p) => p && p.status === "Completed")
+      .reduce((s, p) => {
+        const n = parseNumericValue(p.principalPayment);
+        return s + (Number.isFinite(n) ? n : 0);
+      }, 0);
+
+    let balance = Math.max(0, sanctionAmount - completedPrincipal);
+    if (!(balance > 0.005)) return [];
+
+    const anchor = resolveVehicleLoanAnchorYearMonth(loan, payments);
+    if (!anchor) return [];
+
+    const rMonthly = annualRate / 100 / 12;
+    const projected = [];
+    let idx = 0;
+
+    while (balance > 0.005 && idx < 600) {
+      const monthInterestRaw = balance * rMonthly;
+      if (monthlyEmi <= monthInterestRaw) break;
+      const interestPayment = Math.round(monthInterestRaw * 100) / 100;
+      const fullEmi = Math.round(monthlyEmi * 100) / 100;
+      let principalPayment;
+      let emiAmount;
+
+      if (balance + interestPayment <= fullEmi + 0.005) {
+        principalPayment = Math.round(balance * 100) / 100;
+        emiAmount = Math.round((principalPayment + interestPayment) * 100) / 100;
+        balance = 0;
+      } else {
+        principalPayment = Math.round((fullEmi - interestPayment) * 100) / 100;
+        emiAmount = fullEmi;
+        balance = Math.max(0, balance - principalPayment);
+      }
+
+      idx += 1;
+      projected.push({
+        id: null,
+        paymentDate: addMonthsToYearMonth10(anchor.anchorYear, anchor.anchorMonth, idx),
+        emiAmount,
+        interestPayment,
+        principalPayment,
+        status: "Pending",
+        notes: "Future Payment",
+        isProjected: true,
+        isFirstProjected: idx === 1,
+      });
+    }
+
+    return projected;
+  }
+
   function computeVehicleLoanMetrics(loan, payments) {
     const completed = (payments || []).filter((p) => p.status === "Completed");
     const completedPrincipal = completed.reduce((s, p) => {
@@ -2524,6 +2628,7 @@
         pendingInterest: null,
         pendingTotal: null,
         pendingTx: null,
+        pendingLastEmiDate: null,
         warning: null,
       };
     }
@@ -2539,6 +2644,7 @@
         pendingInterest: 0,
         pendingTotal: 0,
         pendingTx: 0,
+        pendingLastEmiDate: null,
         warning: null,
       };
     }
@@ -2553,6 +2659,7 @@
         pendingInterest: null,
         pendingTotal: null,
         pendingTx: null,
+        pendingLastEmiDate: null,
         warning: null,
       };
     }
@@ -2575,6 +2682,7 @@
           pendingInterest: null,
           pendingTotal: null,
           pendingTx: null,
+          pendingLastEmiDate: null,
           warning: `Monthly EMI (₹${fmtCurrency(monthlyEmi)}) is less than or equal to monthly interest (₹${fmtCurrency(monthInterest)}) at ${annualRate}% p.a.; remaining tenure cannot converge.`,
         };
       }
@@ -2590,6 +2698,7 @@
 
     const roundedPendingInterest = Math.round(pendingInterest * 100) / 100;
     const pendingTotal = Math.round((pendingPrincipal + roundedPendingInterest) * 100) / 100;
+    const pendingLastEmiDate = computeProjectedLastEmiDate(loan, payments, pendingTx);
 
     return {
       completedPrincipal,
@@ -2600,6 +2709,7 @@
       pendingInterest: roundedPendingInterest,
       pendingTotal,
       pendingTx,
+      pendingLastEmiDate,
       warning,
     };
   }
@@ -2615,7 +2725,15 @@
     if (vlPendPrincipalEl) vlPendPrincipalEl.textContent = fmtRs(m.pendingPrincipal);
     if (vlPendInterestEl) vlPendInterestEl.textContent = fmtRs(m.pendingInterest);
     if (vlPendTotalEl) vlPendTotalEl.textContent = fmtRs(m.pendingTotal);
-    if (vlPendTxEl) vlPendTxEl.textContent = m.pendingTx == null ? "--" : String(m.pendingTx);
+    if (vlPendTxEl) {
+      if (m.pendingTx == null) {
+        vlPendTxEl.textContent = "--";
+      } else if (m.pendingTx === 0 || !m.pendingLastEmiDate) {
+        vlPendTxEl.textContent = String(m.pendingTx);
+      } else {
+        vlPendTxEl.textContent = `${m.pendingTx} (Last EMI: ${m.pendingLastEmiDate})`;
+      }
+    }
 
     if (vlPendWarningEl) {
       if (m.warning) {
@@ -2635,7 +2753,9 @@
   function renderVehicleLoanPayments() {
     if (!vehicleLoanPaymentsBody) return;
     vehicleLoanPaymentsBody.innerHTML = "";
-    const sorted = sortRows(vehicleLoanPayments, state.sort.loanPayments);
+    const projectedRows = generateProjectedVehicleLoanPayments(vehicleLoanCache, vehicleLoanPayments);
+    const combinedRows = [...vehicleLoanPayments, ...projectedRows];
+    const sorted = sortRows(combinedRows, state.sort.loanPayments);
     if (sorted.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
@@ -2676,48 +2796,61 @@
       tdNotes.textContent = p.notes || "--";
 
       const tdAct = document.createElement("td");
-      const editBtn = document.createElement("button");
-      editBtn.type = "button";
-      editBtn.className = "btn btn-sm";
-      editBtn.textContent = "Edit";
-      editBtn.addEventListener("click", () => {
-        openEditVehicleLoanPaymentModal(p);
-      });
-
-      const delBtn = document.createElement("button");
-      delBtn.type = "button";
-      delBtn.className = "btn btn-sm btn-danger";
-      delBtn.textContent = "Delete";
-      delBtn.style.marginLeft = "6px";
-      delBtn.addEventListener("click", async () => {
-        const confirmed = await requestConfirmation({
-          title: "Confirm Delete Loan Payment",
-          message: `Delete loan payment on ${p.paymentDate} (₹${fmtCurrency(p.emiAmount)})?`,
-          confirmText: "Confirm",
-          confirmClass: "btn btn-danger",
-        });
-        if (!confirmed) return;
-
-        setBanner(vehicleLoanStatusBanner, "info", "Deleting loan payment...");
-        try {
-          const res = await financeFetch(`/api/v1/finance/vehicle-loan/payments/${p.id}`, {
-            method: "DELETE",
+      if (p.isProjected) {
+        if (p.isFirstProjected) {
+          const insertBtn = document.createElement("button");
+          insertBtn.type = "button";
+          insertBtn.className = "btn btn-sm btn-primary";
+          insertBtn.textContent = "Insert";
+          insertBtn.addEventListener("click", () => {
+            openInsertProjectedPaymentModal(p);
           });
-          const data = await parseJsonResponse(res);
-          if (!res.ok) {
-            setBanner(vehicleLoanStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Delete failed"}`);
-            return;
-          }
-          vehicleLoanPayments = vehicleLoanPayments.filter((item) => item.id !== p.id);
-          renderVehicleLoanPayments();
-          setBanner(vehicleLoanStatusBanner, "success", `Deleted loan payment on ${p.paymentDate}.`);
-          await loadVehicleLoan();
-        } catch (err) {
-          setBanner(vehicleLoanStatusBanner, "error", `Network error: ${err.message}`);
+          tdAct.appendChild(insertBtn);
         }
-      });
+      } else {
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn btn-sm";
+        editBtn.textContent = "Edit";
+        editBtn.addEventListener("click", () => {
+          openEditVehicleLoanPaymentModal(p);
+        });
 
-      tdAct.append(editBtn, delBtn);
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-sm btn-danger";
+        delBtn.textContent = "Delete";
+        delBtn.style.marginLeft = "6px";
+        delBtn.addEventListener("click", async () => {
+          const confirmed = await requestConfirmation({
+            title: "Confirm Delete Loan Payment",
+            message: `Delete loan payment on ${p.paymentDate} (₹${fmtCurrency(p.emiAmount)})?`,
+            confirmText: "Confirm",
+            confirmClass: "btn btn-danger",
+          });
+          if (!confirmed) return;
+
+          setBanner(vehicleLoanStatusBanner, "info", "Deleting loan payment...");
+          try {
+            const res = await financeFetch(`/api/v1/finance/vehicle-loan/payments/${p.id}`, {
+              method: "DELETE",
+            });
+            const data = await parseJsonResponse(res);
+            if (!res.ok) {
+              setBanner(vehicleLoanStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Delete failed"}`);
+              return;
+            }
+            vehicleLoanPayments = vehicleLoanPayments.filter((item) => item.id !== p.id);
+            renderVehicleLoanPayments();
+            setBanner(vehicleLoanStatusBanner, "success", `Deleted loan payment on ${p.paymentDate}.`);
+            await loadVehicleLoan();
+          } catch (err) {
+            setBanner(vehicleLoanStatusBanner, "error", `Network error: ${err.message}`);
+          }
+        });
+
+        tdAct.append(editBtn, delBtn);
+      }
       tr.append(tdDate, tdEmi, tdInt, tdPrin, tdStatus, tdNotes, tdAct);
       vehicleLoanPaymentsBody.appendChild(tr);
     });
@@ -2761,6 +2894,19 @@
   }
   if (vlPayPrincipal) {
     vlPayPrincipal.addEventListener("input", autoComputeVehicleLoanInterest);
+  }
+
+  function openInsertProjectedPaymentModal(payment) {
+    vlPayModalCtrl.open();
+    editingPaymentId = null;
+    if (vlPayModalTitle) vlPayModalTitle.textContent = "Insert Loan Payment Details";
+    if (vlPaySaveBtn) vlPaySaveBtn.textContent = "+ Save Payment";
+    if (vlPayDate) vlPayDate.value = payment.paymentDate || "";
+    if (vlPayEmi) vlPayEmi.value = payment.emiAmount != null ? Number(payment.emiAmount).toFixed(2) : "";
+    if (vlPayPrincipal) vlPayPrincipal.value = payment.principalPayment != null ? Number(payment.principalPayment).toFixed(2) : "";
+    if (vlPayInterest) vlPayInterest.value = payment.interestPayment != null ? Number(payment.interestPayment).toFixed(2) : "";
+    if (vlPayStatus) vlPayStatus.value = "Completed";
+    if (vlPayNotes) vlPayNotes.value = "";
   }
 
   function openEditVehicleLoanPaymentModal(payment) {
