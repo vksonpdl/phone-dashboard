@@ -860,3 +860,33 @@ th.sortable:hover {
     border-top-color: #d1d5db !important;
   }
 }
+
+.bp-pending-due {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--amber);
+}
+
+.bp-pending-settled {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: rgba(16, 185, 129, 0.16);
+  color: var(--green);
+}
+
+.readonly-preview {
+  background: rgba(148, 163, 184, 0.12);
+  cursor: not-allowed;
+}
+
+.bp-summary-total-row td {
+  font-weight: 700;
+  border-top: 2px solid var(--border);
+}

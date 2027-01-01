@@ -366,6 +366,93 @@ class TestFinanceStatusUI(unittest.TestCase):
         self.assertIn("function openInsertProjectedPaymentModal(", js)
         self.assertIn('insertBtn.textContent = "Insert"', js)
 
+    def test_budget_planner_tab_and_summary_logic(self):
+        import json
+        import os
+        import shutil
+        import subprocess
+
+        static_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static")
+        with open(os.path.join(static_dir, "finance-status.html"), "r", encoding="utf-8") as f:
+            html = f.read()
+        with open(os.path.join(static_dir, "finance-status.js"), "r", encoding="utf-8") as f:
+            js = f.read()
+
+        for marker in (
+            'id="tab-btn-budget-planner"',
+            'id="tab-budget-planner"',
+            'id="bp-period-select"',
+            'id="bp-clone-btn"',
+            'id="bp-summary-table"',
+            'id="bp-summary-foot"',
+            'id="bp-detail-table"',
+            'id="bp-modal"',
+            'id="bp-in-category"',
+            'id="bp-in-default"',
+            'id="bp-in-total"',
+            'id="bp-in-paid"',
+            'id="bp-in-pending"',
+            'id="bp-in-payment-type"',
+            'id="bp-in-spend-type"',
+            "Online Transaction",
+            "Credit Card",
+            "Investment",
+            "Expense",
+        ):
+            self.assertIn(marker, html)
+
+        # Clone Budget sits left of + Add Budget Item
+        self.assertLess(html.index('id="bp-clone-btn"'), html.index('id="bp-add-btn"'))
+        # Cash removed from Type of Payment dropdown
+        bp_pay_select = html[html.index('id="bp-in-payment-type"'):html.index('id="bp-in-spend-type"')]
+        self.assertNotIn("Cash", bp_pay_select)
+        # Default column sits immediately right of Category
+        bp_thead = html[html.index('id="bp-detail-table"'):html.index('id="bp-detail-body"')]
+        self.assertIn('<h2 class="section-title">Detailed Plan</h2>', html)
+        self.assertNotIn("Detailed Plan Table", html)
+        self.assertLess(bp_thead.index("<th>#</th>"), bp_thead.index('data-sort="category"'))
+        self.assertLess(bp_thead.index('data-sort="category"'), bp_thead.index('data-sort="isDefault"'))
+        self.assertLess(bp_thead.index('data-sort="isDefault"'), bp_thead.index('data-sort="totalAmount"'))
+
+        vl_thead = html[html.index('id="vehicle-loan-payments-table"'):html.index('id="vehicle-loan-payments-body"')]
+        self.assertLess(vl_thead.index("<th>#</th>"), vl_thead.index('data-sort="paymentDate"'))
+
+        self.assertIn("/api/v1/finance/budget-planner/clone", js)
+        self.assertIn("bp-summary-total-row", js)
+
+        node_bin = shutil.which("node")
+        if node_bin:
+            p_start = js.index("  function getBudgetPlannerPeriodOptions(")
+            p_end = js.index("  function initBudgetPlannerPeriods()")
+            s_start = js.index("  function computeBudgetSummaryRows(")
+            s_end = js.index("  function createPendingBadgeCell(")
+            harness = (
+                js[p_start:p_end]
+                + js[s_start:s_end]
+                + """
+const periods = getBudgetPlannerPeriodOptions(new Date(2026, 11, 15));
+const summary = computeBudgetSummaryRows([
+  { paymentType: "Cash", totalAmount: 1000, paidAmount: 400, pendingAmount: 600 },
+  { paymentType: "Cash", totalAmount: 500, paidAmount: 500, pendingAmount: 0 },
+  { paymentType: "Credit Card", totalAmount: 2000, paidAmount: 2000, pendingAmount: 0 },
+]);
+console.log(JSON.stringify({ periods, summary }));
+"""
+            )
+            proc = subprocess.run([node_bin, "-e", harness], capture_output=True, text=True, check=True)
+            out = json.loads(proc.stdout)
+            self.assertEqual(
+                out["periods"],
+                [
+                    {"value": "2026-12", "label": "December 2026"},
+                    {"value": "2027-01", "label": "January 2027"},
+                ],
+            )
+            cash_row = next(r for r in out["summary"] if r["paymentType"] == "Cash")
+            self.assertEqual(cash_row["totalAmount"], 1500)
+            self.assertEqual(cash_row["paidAmount"], 900)
+            self.assertEqual(cash_row["pendingAmount"], 600)
+
 
 if __name__ == "__main__":
     unittest.main()
