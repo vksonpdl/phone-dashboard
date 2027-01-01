@@ -44,6 +44,8 @@
       gold: { col: null, dir: "asc" },
       updater: { col: null, dir: "asc" },
       loanPayments: { col: "paymentDate", dir: "asc" },
+      bpSummary: { col: "paymentType", dir: "asc" },
+      bpDetail: { col: "category", dir: "asc" },
     },
     lookups: { typeOfFund: [], assetClassType: [] },
     lookupsLoaded: false,
@@ -280,6 +282,8 @@
       loadPrompts();
     } else if (targetTab === "vehicle-loan") {
       loadVehicleLoan();
+    } else if (targetTab === "budget-planner") {
+      loadBudgetPlanner();
     }
   }
 
@@ -2759,7 +2763,7 @@
     if (sorted.length === 0) {
       const tr = document.createElement("tr");
       const td = document.createElement("td");
-      td.colSpan = 7;
+      td.colSpan = 8;
       td.className = "empty-msg";
       td.textContent = "No loan payments recorded yet.";
       tr.appendChild(td);
@@ -2769,8 +2773,11 @@
       return;
     }
 
-    sorted.forEach((p) => {
+    sorted.forEach((p, idx) => {
       const tr = document.createElement("tr");
+      const tdIdx = document.createElement("td");
+      tdIdx.textContent = String(idx + 1);
+
       const tdDate = document.createElement("td");
       tdDate.textContent = p.paymentDate || "--";
 
@@ -2851,7 +2858,7 @@
 
         tdAct.append(editBtn, delBtn);
       }
-      tr.append(tdDate, tdEmi, tdInt, tdPrin, tdStatus, tdNotes, tdAct);
+      tr.append(tdIdx, tdDate, tdEmi, tdInt, tdPrin, tdStatus, tdNotes, tdAct);
       vehicleLoanPaymentsBody.appendChild(tr);
     });
     updateSortIndicators();
@@ -3143,6 +3150,421 @@
         setBanner(vehicleLoanStatusBanner, "success", "Saved Vehicle Loan details.");
       } catch (err) {
         setBanner(vehicleLoanModalBanner, "error", `Network error: ${err.message}`);
+      }
+    });
+  }
+
+  // --- Budget Planner Tab ---
+  const bpPeriodSelect = document.getElementById("bp-period-select");
+  const bpCloneBtn = document.getElementById("bp-clone-btn");
+  const bpAddBtn = document.getElementById("bp-add-btn");
+  const bpRefreshBtn = document.getElementById("bp-refresh-btn");
+  const bpStatusBanner = document.getElementById("bp-status-banner");
+  const bpSummaryBody = document.getElementById("bp-summary-body");
+  const bpSummaryFoot = document.getElementById("bp-summary-foot");
+  const bpDetailBody = document.getElementById("bp-detail-body");
+
+  const bpModal = document.getElementById("bp-modal");
+  const bpModalTitle = document.getElementById("bp-modal-title");
+  const bpCloseBtn = document.getElementById("bp-close-btn");
+  const bpCancelBtn = document.getElementById("bp-cancel-btn");
+  const bpModalBanner = document.getElementById("bp-modal-banner");
+  const bpForm = document.getElementById("bp-form");
+  const bpSaveBtn = document.getElementById("bp-save-btn");
+  const bpInCategory = document.getElementById("bp-in-category");
+  const bpInDefault = document.getElementById("bp-in-default");
+  const bpInTotal = document.getElementById("bp-in-total");
+  const bpInPaid = document.getElementById("bp-in-paid");
+  const bpInPending = document.getElementById("bp-in-pending");
+  const bpInPaymentType = document.getElementById("bp-in-payment-type");
+  const bpInSpendType = document.getElementById("bp-in-spend-type");
+
+  let budgetPlannerItems = [];
+  let editingBudgetItemId = null;
+
+  function getBudgetPlannerPeriodOptions(refDate = new Date()) {
+    const monthNames = [
+      "January", "February", "March", "April", "May", "June",
+      "July", "August", "September", "October", "November", "December",
+    ];
+    const y1 = refDate.getFullYear();
+    const m1 = refDate.getMonth();
+    const nextDate = new Date(y1, m1 + 1, 1);
+    const y2 = nextDate.getFullYear();
+    const m2 = nextDate.getMonth();
+    return [
+      { value: `${y1}-${String(m1 + 1).padStart(2, "0")}`, label: `${monthNames[m1]} ${y1}` },
+      { value: `${y2}-${String(m2 + 1).padStart(2, "0")}`, label: `${monthNames[m2]} ${y2}` },
+    ];
+  }
+
+  function initBudgetPlannerPeriods() {
+    if (!bpPeriodSelect || bpPeriodSelect.options.length > 0) return;
+    const opts = getBudgetPlannerPeriodOptions();
+    opts.forEach((opt) => {
+      const el = document.createElement("option");
+      el.value = opt.value;
+      el.textContent = opt.label;
+      bpPeriodSelect.appendChild(el);
+    });
+    bpPeriodSelect.value = opts[0].value;
+  }
+
+  function computeBudgetSummaryRows(items) {
+    const groups = new Map();
+    (items || []).forEach((item) => {
+      const key = item.paymentType || "Other";
+      if (!groups.has(key)) {
+        groups.set(key, { paymentType: key, totalAmount: 0, paidAmount: 0, pendingAmount: 0 });
+      }
+      const g = groups.get(key);
+      g.totalAmount = Math.round((g.totalAmount + Number(item.totalAmount || 0)) * 100) / 100;
+      g.paidAmount = Math.round((g.paidAmount + Number(item.paidAmount || 0)) * 100) / 100;
+      g.pendingAmount = Math.round((g.pendingAmount + Number(item.pendingAmount || 0)) * 100) / 100;
+    });
+    return Array.from(groups.values());
+  }
+
+  function createPendingBadgeCell(pendingVal) {
+    const td = document.createElement("td");
+    td.className = "num";
+    const val = Number(pendingVal || 0);
+    const badge = document.createElement("span");
+    badge.className = val > 0 ? "bp-pending-due" : "bp-pending-settled";
+    badge.textContent = `₹${val.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    td.appendChild(badge);
+    return td;
+  }
+
+  function renderBudgetSummary() {
+    if (!bpSummaryBody) return;
+    bpSummaryBody.innerHTML = "";
+    if (bpSummaryFoot) bpSummaryFoot.innerHTML = "";
+    const summaryRows = sortRows(computeBudgetSummaryRows(budgetPlannerItems), state.sort.bpSummary);
+    let grandTotal = 0;
+    let grandPaid = 0;
+    let grandPending = 0;
+
+    if (summaryRows.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 4;
+      td.className = "empty-msg";
+      td.textContent = "No budget items recorded for this period yet.";
+      tr.appendChild(td);
+      bpSummaryBody.appendChild(tr);
+    } else {
+      summaryRows.forEach((row) => {
+        grandTotal = Math.round((grandTotal + Number(row.totalAmount || 0)) * 100) / 100;
+        grandPaid = Math.round((grandPaid + Number(row.paidAmount || 0)) * 100) / 100;
+        grandPending = Math.round((grandPending + Number(row.pendingAmount || 0)) * 100) / 100;
+
+        const tr = document.createElement("tr");
+        const tdType = document.createElement("td");
+        tdType.textContent = row.paymentType;
+
+        const tdTotal = document.createElement("td");
+        tdTotal.className = "num";
+        tdTotal.textContent = `₹${Number(row.totalAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+        const tdPaid = document.createElement("td");
+        tdPaid.className = "num";
+        tdPaid.textContent = `₹${Number(row.paidAmount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+        const tdPending = createPendingBadgeCell(row.pendingAmount);
+        tr.append(tdType, tdTotal, tdPaid, tdPending);
+        bpSummaryBody.appendChild(tr);
+      });
+    }
+
+    if (bpSummaryFoot) {
+      const trFoot = document.createElement("tr");
+      trFoot.className = "bp-summary-total-row";
+      const tdLabel = document.createElement("td");
+      tdLabel.textContent = "Total";
+
+      const tdGrandTotal = document.createElement("td");
+      tdGrandTotal.className = "num";
+      tdGrandTotal.textContent = `₹${grandTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const tdGrandPaid = document.createElement("td");
+      tdGrandPaid.className = "num";
+      tdGrandPaid.textContent = `₹${grandPaid.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const tdGrandPending = createPendingBadgeCell(grandPending);
+      trFoot.append(tdLabel, tdGrandTotal, tdGrandPaid, tdGrandPending);
+      bpSummaryFoot.appendChild(trFoot);
+    }
+  }
+
+  function renderBudgetDetails() {
+    if (!bpDetailBody) return;
+    bpDetailBody.innerHTML = "";
+    const sorted = sortRows(budgetPlannerItems, state.sort.bpDetail);
+    if (sorted.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 9;
+      td.className = "empty-msg";
+      td.textContent = "No budget items recorded for this period yet.";
+      tr.appendChild(td);
+      bpDetailBody.appendChild(tr);
+      renderBudgetSummary();
+      updateSortIndicators();
+      return;
+    }
+
+    sorted.forEach((item, idx) => {
+      const tr = document.createElement("tr");
+      const tdIdx = document.createElement("td");
+      tdIdx.textContent = String(idx + 1);
+
+      const tdCat = document.createElement("td");
+      tdCat.textContent = item.category || "";
+
+      const tdDef = document.createElement("td");
+      const defWrap = document.createElement("label");
+      defWrap.style.cssText = "display:inline-flex;align-items:center;gap:6px;";
+      const defChk = document.createElement("input");
+      defChk.type = "checkbox";
+      defChk.checked = Boolean(item.isDefault);
+      defChk.disabled = true;
+      const defTxt = document.createElement("span");
+      defTxt.textContent = item.isDefault ? "Yes" : "No";
+      defWrap.append(defChk, defTxt);
+      tdDef.appendChild(defWrap);
+
+      const tdTotal = document.createElement("td");
+      tdTotal.className = "num";
+      tdTotal.textContent = `₹${Number(item.totalAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const tdPaid = document.createElement("td");
+      tdPaid.className = "num";
+      tdPaid.textContent = `₹${Number(item.paidAmount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+      const tdPending = createPendingBadgeCell(item.pendingAmount);
+
+      const tdPayType = document.createElement("td");
+      tdPayType.textContent = item.paymentType || "";
+
+      const tdSpendType = document.createElement("td");
+      tdSpendType.textContent = item.spendType || "";
+
+      const tdAct = document.createElement("td");
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-sm";
+      editBtn.textContent = "Edit";
+      editBtn.addEventListener("click", () => {
+        openEditBudgetItemModal(item);
+      });
+
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn btn-sm btn-danger";
+      delBtn.textContent = "Delete";
+      delBtn.style.marginLeft = "6px";
+      delBtn.addEventListener("click", async () => {
+        const confirmed = await requestConfirmation({
+          title: "Confirm Delete Budget Item",
+          message: `Delete "${item.category}" (₹${fmtCurrency(item.totalAmount)}) from ${item.plannerPeriod}?`,
+          confirmText: "Confirm",
+          confirmClass: "btn btn-danger",
+        });
+        if (!confirmed) return;
+
+        setBanner(bpStatusBanner, "info", "Deleting budget item...");
+        try {
+          const res = await financeFetch(`/api/v1/finance/budget-planner/${item.id}`, {
+            method: "DELETE",
+          });
+          const data = await parseJsonResponse(res);
+          if (!res.ok) {
+            setBanner(bpStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Delete failed"}`);
+            return;
+          }
+          budgetPlannerItems = budgetPlannerItems.filter((x) => x.id !== item.id);
+          renderBudgetDetails();
+          setBanner(bpStatusBanner, "success", `Deleted "${item.category}".`);
+        } catch (err) {
+          setBanner(bpStatusBanner, "error", `Network error: ${err.message}`);
+        }
+      });
+
+      tdAct.append(editBtn, delBtn);
+      tr.append(tdIdx, tdCat, tdDef, tdTotal, tdPaid, tdPending, tdPayType, tdSpendType, tdAct);
+      bpDetailBody.appendChild(tr);
+    });
+    renderBudgetSummary();
+    updateSortIndicators();
+  }
+
+  function updateBudgetModalPending() {
+    if (!bpInTotal || !bpInPaid || !bpInPending) return;
+    const total = parseNumericValue(bpInTotal.value);
+    const paid = parseNumericValue(bpInPaid.value);
+    if (Number.isFinite(total) && total >= 0 && Number.isFinite(paid) && paid >= 0) {
+      bpInPending.value = (Math.round((total - paid) * 100) / 100).toFixed(2);
+    } else {
+      bpInPending.value = "--";
+    }
+  }
+
+  if (bpInTotal) bpInTotal.addEventListener("input", updateBudgetModalPending);
+  if (bpInPaid) bpInPaid.addEventListener("input", updateBudgetModalPending);
+
+  function resetBudgetModalForm() {
+    editingBudgetItemId = null;
+    if (bpForm) bpForm.reset();
+    if (bpModalTitle) bpModalTitle.textContent = "Add Budget Item";
+    if (bpSaveBtn) bpSaveBtn.textContent = "+ Save Budget Item";
+    if (bpInDefault) bpInDefault.checked = false;
+    if (bpInPaid) bpInPaid.value = "0";
+    if (bpInPending) bpInPending.value = "0.00";
+    clearBanner(bpModalBanner);
+  }
+
+  function openEditBudgetItemModal(item) {
+    bpModalCtrl.open();
+    editingBudgetItemId = item.id;
+    if (bpModalTitle) bpModalTitle.textContent = "Edit Budget Item";
+    if (bpSaveBtn) bpSaveBtn.textContent = "Save Changes";
+    if (bpInCategory) bpInCategory.value = item.category || "";
+    if (bpInDefault) bpInDefault.checked = Boolean(item.isDefault);
+    if (bpInTotal) bpInTotal.value = item.totalAmount != null ? String(item.totalAmount) : "";
+    if (bpInPaid) bpInPaid.value = item.paidAmount != null ? String(item.paidAmount) : "0";
+    if (bpInPaymentType) bpInPaymentType.value = item.paymentType || "Online Transaction";
+    if (bpInSpendType) bpInSpendType.value = item.spendType || "Expense";
+    updateBudgetModalPending();
+  }
+
+  const bpModalCtrl = setupModalDialog({
+    modal: bpModal,
+    openBtn: bpAddBtn,
+    closeBtn: bpCloseBtn,
+    cancelBtn: bpCancelBtn,
+    onOpen: () => {
+      if (bpInCategory) bpInCategory.focus();
+    },
+    onReset: resetBudgetModalForm,
+  });
+
+  async function loadBudgetPlanner() {
+    initBudgetPlannerPeriods();
+    const period = bpPeriodSelect ? bpPeriodSelect.value : "";
+    setBanner(bpStatusBanner, "info", "Loading budget planner...");
+    try {
+      const res = await financeFetch(`/api/v1/finance/budget-planner?period=${encodeURIComponent(period)}`);
+      const data = await parseJsonResponse(res);
+      if (!res.ok) {
+        setBanner(bpStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Failed to load budget planner"}`);
+        return;
+      }
+      budgetPlannerItems = Array.isArray(data.items) ? data.items : [];
+      renderBudgetDetails();
+      clearBanner(bpStatusBanner);
+    } catch (err) {
+      setBanner(bpStatusBanner, "error", `Network error: ${err.message}`);
+    }
+  }
+
+  if (bpPeriodSelect) {
+    bpPeriodSelect.addEventListener("change", loadBudgetPlanner);
+  }
+  if (bpRefreshBtn) {
+    bpRefreshBtn.addEventListener("click", loadBudgetPlanner);
+  }
+  if (bpCloneBtn) {
+    bpCloneBtn.addEventListener("click", async () => {
+      initBudgetPlannerPeriods();
+      const sourcePeriod = bpPeriodSelect ? bpPeriodSelect.value : "";
+      if (!sourcePeriod) return;
+      const confirmed = await requestConfirmation({
+        title: "Confirm Clone Budget",
+        message: `Clone missing budget items from ${sourcePeriod} into the next month (Default items keep Total, non-Default items start at ₹0.00, Paid reset to ₹0.00)?`,
+        confirmText: "Confirm",
+        confirmClass: "btn btn-primary",
+      });
+      if (!confirmed) return;
+
+      setBanner(bpStatusBanner, "info", "Cloning budget items to next month...");
+      try {
+        const res = await financeFetch("/api/v1/finance/budget-planner/clone", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sourcePeriod }),
+        });
+        const data = await parseJsonResponse(res);
+        if (!res.ok) {
+          setBanner(bpStatusBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Clone failed"}`);
+          return;
+        }
+        setBanner(
+          bpStatusBanner,
+          "success",
+          `Cloned ${data.clonedCount} item(s) to ${data.targetPeriod} (skipped ${data.skippedCount} duplicate(s)).`,
+        );
+      } catch (err) {
+        setBanner(bpStatusBanner, "error", `Network error: ${err.message}`);
+      }
+    });
+  }
+
+  if (bpForm) {
+    bpForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearBanner(bpModalBanner);
+      initBudgetPlannerPeriods();
+      const payload = {
+        plannerPeriod: bpPeriodSelect ? bpPeriodSelect.value : "",
+        category: (bpInCategory ? bpInCategory.value : "").trim(),
+        isDefault: Boolean(bpInDefault && bpInDefault.checked),
+        totalAmount: parseFloat(bpInTotal ? bpInTotal.value : ""),
+        paidAmount: parseFloat(bpInPaid ? bpInPaid.value : ""),
+        paymentType: bpInPaymentType ? bpInPaymentType.value : "",
+        spendType: bpInSpendType ? bpInSpendType.value : "",
+      };
+      if (
+        !payload.plannerPeriod ||
+        !payload.category ||
+        !(payload.totalAmount >= 0) ||
+        !(payload.paidAmount >= 0) ||
+        !payload.paymentType ||
+        !payload.spendType
+      ) {
+        setBanner(bpModalBanner, "error", "Please enter Category, non-negative Total and Paid amounts, Type of Payment, and Type of Spend.");
+        return;
+      }
+
+      const isEdit = editingBudgetItemId !== null;
+      const confirmed = await requestConfirmation({
+        title: isEdit ? "Confirm Update Budget Item" : "Confirm Add Budget Item",
+        message: `${isEdit ? "Update" : "Save"} "${payload.category}" (₹${fmtCurrency(payload.totalAmount)}) for ${payload.plannerPeriod}?`,
+        confirmText: "Confirm",
+        confirmClass: "btn btn-primary",
+      });
+      if (!confirmed) return;
+
+      setBanner(bpModalBanner, "info", isEdit ? "Updating budget item..." : "Saving budget item...");
+      try {
+        const url = isEdit
+          ? `/api/v1/finance/budget-planner/${editingBudgetItemId}`
+          : "/api/v1/finance/budget-planner";
+        const res = await financeFetch(url, {
+          method: isEdit ? "PUT" : "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await parseJsonResponse(res);
+        if (!res.ok) {
+          setBanner(bpModalBanner, "error", `API Error (HTTP ${res.status}): ${data.error || "Save failed"}`);
+          return;
+        }
+        bpModalCtrl.close();
+        setBanner(bpStatusBanner, "success", isEdit ? `Updated "${data.category}".` : `Added "${data.category}".`);
+        await loadBudgetPlanner();
+      } catch (err) {
+        setBanner(bpModalBanner, "error", `Network error: ${err.message}`);
       }
     });
   }

@@ -46,6 +46,9 @@
     <button id="tab-btn-vehicle-loan" class="tab-btn" type="button" data-tab="vehicle-loan" role="tab" aria-selected="false">
       Vehicle Loan
     </button>
+    <button id="tab-btn-budget-planner" class="tab-btn" type="button" data-tab="budget-planner" role="tab" aria-selected="false">
+      Budget Planner
+    </button>
   </nav>
 
   <!-- Tab 1: Summary -->
@@ -494,9 +497,10 @@
 
     <h2 class="section-title">Loan Payment History</h2>
     <div class="table-wrap">
-      <table>
+      <table id="vehicle-loan-payments-table">
         <thead>
           <tr>
+            <th>#</th>
             <th class="sortable" data-table="loanPayments" data-sort="paymentDate">Payment Date <span class="sort-ind"></span></th>
             <th class="num sortable" data-table="loanPayments" data-sort="emiAmount">EMI Amount <span class="sort-ind"></span></th>
             <th class="num sortable" data-table="loanPayments" data-sort="interestPayment">Interest Payment <span class="sort-ind"></span></th>
@@ -507,6 +511,59 @@
           </tr>
         </thead>
         <tbody id="vehicle-loan-payments-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Tab 6: Budget Planner -->
+  <section id="tab-budget-planner" class="tab-panel" role="tabpanel">
+    <div class="toolbar">
+      <div class="toolbar-group">
+        <label for="bp-period-select">Planner for:</label>
+        <select id="bp-period-select"></select>
+      </div>
+      <div class="toolbar-actions">
+        <button id="bp-clone-btn" class="btn" type="button">Clone Budget</button>
+        <button id="bp-add-btn" class="btn btn-primary" type="button">+ Add Budget Item</button>
+        <button id="bp-refresh-btn" class="btn" type="button">Refresh</button>
+      </div>
+    </div>
+
+    <div id="bp-status-banner" class="banner hidden"></div>
+
+    <h2 class="section-title">Summary Table</h2>
+    <div class="table-wrap" style="margin-bottom:20px;">
+      <table id="bp-summary-table">
+        <thead>
+          <tr>
+            <th class="sortable" data-table="bpSummary" data-sort="paymentType">Type of Payment <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="bpSummary" data-sort="totalAmount">Total <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="bpSummary" data-sort="paidAmount">Paid <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="bpSummary" data-sort="pendingAmount">Pending <span class="sort-ind"></span></th>
+          </tr>
+        </thead>
+        <tbody id="bp-summary-body"></tbody>
+        <tfoot id="bp-summary-foot"></tfoot>
+      </table>
+    </div>
+
+    <h2 class="section-title">Detailed Plan</h2>
+    <div class="table-wrap">
+      <table id="bp-detail-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th class="sortable" data-table="bpDetail" data-sort="category">Category <span class="sort-ind"></span></th>
+            <th class="sortable" data-table="bpDetail" data-sort="isDefault">Default <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="bpDetail" data-sort="totalAmount">Total <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="bpDetail" data-sort="paidAmount">Paid <span class="sort-ind"></span></th>
+            <th class="num sortable" data-table="bpDetail" data-sort="pendingAmount">Pending <span class="sort-ind"></span></th>
+            <th class="sortable" data-table="bpDetail" data-sort="paymentType">Type of Payment <span class="sort-ind"></span></th>
+            <th class="sortable" data-table="bpDetail" data-sort="spendType">Type of Spend <span class="sort-ind"></span></th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="bp-detail-body"></tbody>
       </table>
     </div>
   </section>
@@ -665,6 +722,60 @@
         <div class="modal-actions" style="margin-top:16px;">
           <button id="config-add-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
           <button id="config-add-submit" class="btn btn-primary" type="submit">+ Add Asset Class / Type</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="bp-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bp-modal-title">
+    <div class="modal-dialog card creation-modal-dialog">
+      <div class="modal-header">
+        <h3 id="bp-modal-title" class="modal-title" style="margin:0;">Add Budget Item</h3>
+        <button id="bp-close-btn" class="modal-close-btn" type="button" aria-label="Close modal">&times;</button>
+      </div>
+      <div id="bp-modal-banner" class="banner hidden"></div>
+      <form id="bp-form" novalidate>
+        <div class="updater-form-grid">
+          <div class="field-group" style="grid-column: 1 / -1;">
+            <label for="bp-in-category">Category</label>
+            <input id="bp-in-category" type="text" maxlength="200" required placeholder="e.g., Home Rent, SIP Mutual Fund" />
+          </div>
+          <div class="field-group" style="grid-column: 1 / -1;">
+            <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;">
+              <input id="bp-in-default" type="checkbox" style="width:auto;" />
+              <span>Default (Yes / No)</span>
+            </label>
+          </div>
+          <div class="field-group">
+            <label for="bp-in-total">Total</label>
+            <input id="bp-in-total" type="number" step="0.01" min="0" required />
+          </div>
+          <div class="field-group">
+            <label for="bp-in-paid">Paid</label>
+            <input id="bp-in-paid" type="number" step="0.01" min="0" required value="0" />
+          </div>
+          <div class="field-group">
+            <label for="bp-in-pending">Pending (Total - Paid)</label>
+            <input id="bp-in-pending" class="readonly-preview" type="text" readonly value="0.00" />
+          </div>
+          <div class="field-group">
+            <label for="bp-in-payment-type">Type of Payment</label>
+            <select id="bp-in-payment-type" required>
+              <option value="Online Transaction">Online Transaction</option>
+              <option value="Credit Card">Credit Card</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="bp-in-spend-type">Type of Spend</label>
+            <select id="bp-in-spend-type" required>
+              <option value="Expense">Expense</option>
+              <option value="Investment">Investment</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-actions" style="margin-top:16px;">
+          <button id="bp-cancel-btn" class="btn btn-secondary" type="button">Cancel</button>
+          <button id="bp-save-btn" class="btn btn-primary" type="submit">+ Save Budget Item</button>
         </div>
       </form>
     </div>
