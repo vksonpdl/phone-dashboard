@@ -453,6 +453,37 @@ console.log(JSON.stringify({ periods, summary }));
             self.assertEqual(cash_row["paidAmount"], 900)
             self.assertEqual(cash_row["pendingAmount"], 600)
 
+            # Verify th.sortable dispatch for bpSummary and bpDetail
+            self.assertIn('tbl === "bpSummary"', js)
+            self.assertIn('tbl === "bpDetail"', js)
+
+            # Verify sortRows handles numeric, currency-string, boolean, and case-insensitive text
+            sort_start = js.index("  function sortRows(rows, sortCfg) {")
+            sort_end = js.index("  function updateSortIndicators() {")
+            parse_start = js.index("  function parseNumericValue(val) {")
+            parse_end = js.index("  function extractLatestAnnualRate(")
+            sort_harness = (
+                js[parse_start:parse_end]
+                + js[sort_start:sort_end]
+                + """
+const items = [
+  { category: "zeta", isDefault: true, totalAmount: "₹2,000.00" },
+  { category: "Alpha", isDefault: false, totalAmount: "₹10,000.00" },
+  { category: "beta", isDefault: true, totalAmount: "₹500.00" }
+];
+console.log(JSON.stringify({
+  byCatAsc: sortRows(items, { col: "category", dir: "asc" }).map(x => x.category),
+  byTotalAsc: sortRows(items, { col: "totalAmount", dir: "asc" }).map(x => x.category),
+  byDefDesc: sortRows(items, { col: "isDefault", dir: "desc" }).map(x => x.isDefault),
+}));
+"""
+            )
+            s_proc = subprocess.run([node_bin, "-e", sort_harness], capture_output=True, text=True, check=True)
+            s_out = json.loads(s_proc.stdout)
+            self.assertEqual(s_out["byCatAsc"], ["Alpha", "beta", "zeta"])
+            self.assertEqual(s_out["byTotalAsc"], ["beta", "zeta", "Alpha"])
+            self.assertEqual(s_out["byDefDesc"], [True, True, False])
+
 
 if __name__ == "__main__":
     unittest.main()

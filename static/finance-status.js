@@ -672,9 +672,21 @@
     return [...rows].sort((a, b) => {
       const av = a[col];
       const bv = b[col];
-      if (av === null && bv === null) return 0;
-      if (av === null) return 1;
-      if (bv === null) return -1;
+      if (av == null && bv == null) return 0;
+      if (av == null) return 1;
+      if (bv == null) return -1;
+      if (typeof av === "boolean" && typeof bv === "boolean") {
+        const cmp = Number(av) - Number(bv);
+        return dir === "asc" ? cmp : -cmp;
+      }
+      if (typeof av === "number" && typeof bv === "number") {
+        return dir === "asc" ? av - bv : bv - av;
+      }
+      const an = typeof av === "string" && /[₹,]/.test(av) ? parseNumericValue(av) : NaN;
+      const bn = typeof bv === "string" && /[₹,]/.test(bv) ? parseNumericValue(bv) : NaN;
+      if (Number.isFinite(an) && Number.isFinite(bn)) {
+        return dir === "asc" ? an - bn : bn - an;
+      }
       if (typeof av === "string" || typeof bv === "string") {
         const cmp = String(av).localeCompare(String(bv), undefined, { sensitivity: "base" });
         return dir === "asc" ? cmp : -cmp;
@@ -866,7 +878,10 @@
         col === "paymentStatus" ||
         col === "paymentDate" ||
         col === "status" ||
-        col === "notes";
+        col === "notes" ||
+        col === "category" ||
+        col === "paymentType" ||
+        col === "spendType";
       if (cfg.col === col) {
         cfg.dir = cfg.dir === "desc" ? "asc" : "desc";
       } else {
@@ -879,6 +894,10 @@
         renderUpdaterRecords();
       } else if (tbl === "loanPayments") {
         renderVehicleLoanPayments();
+      } else if (tbl === "bpSummary") {
+        renderBudgetSummary();
+      } else if (tbl === "bpDetail") {
+        renderBudgetDetails();
       } else {
         renderSummary();
       }
@@ -3295,6 +3314,7 @@
       trFoot.append(tdLabel, tdGrandTotal, tdGrandPaid, tdGrandPending);
       bpSummaryFoot.appendChild(trFoot);
     }
+    updateSortIndicators();
   }
 
   function renderBudgetDetails() {
